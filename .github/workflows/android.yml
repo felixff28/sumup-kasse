@@ -34,6 +34,9 @@ jobs:
         run: |
           chmod +x gradlew
           ARGS=""
+          # aktuelle Jetpack-Compose-BOM von Google ermitteln (vom SumUp-SDK benötigt)
+          BOM=$(curl -fsSL https://dl.google.com/android/maven2/androidx/compose/compose-bom/maven-metadata.xml | grep -oP '(?<=<release>)[^<]+' || true)
+          [ -n "$BOM" ] && echo "Compose BOM: $BOM" && ARGS="$ARGS -PCOMPOSE_BOM=$BOM"
           [ -n "$KASSE_APP_ID" ] && ARGS="$ARGS -PKASSE_APP_ID=$KASSE_APP_ID"
           [ -n "$SUMUP_AFFILIATE_KEY" ] && ARGS="$ARGS -PSUMUP_AFFILIATE_KEY=$SUMUP_AFFILIATE_KEY"
           ./gradlew --no-daemon assembleRelease $ARGS
