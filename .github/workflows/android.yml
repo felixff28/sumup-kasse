@@ -18,7 +18,7 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
 
       # Das Android-SDK ist auf den GitHub-Runnern (ubuntu-latest) bereits installiert
       - name: Android-SDK-Lizenzen akzeptieren
@@ -41,6 +41,13 @@ jobs:
           [ -n "$KASSE_APP_ID" ] && ARGS="$ARGS -PKASSE_APP_ID=$KASSE_APP_ID"
           [ -n "$SUMUP_AFFILIATE_KEY" ] && ARGS="$ARGS -PSUMUP_AFFILIATE_KEY=$SUMUP_AFFILIATE_KEY"
           ./gradlew --no-daemon assembleRelease $ARGS
+
+      - name: SDK-Klassen auflisten (Diagnose)
+        if: failure()
+        run: |
+          for j in $(find ~/.gradle/caches -name '*.jar' -path '*sumup*' 2>/dev/null; find ~/.gradle/caches -path '*transforms*' -name '*.jar' 2>/dev/null | xargs -r grep -l 'SumUpState' 2>/dev/null); do
+            unzip -l "$j" 2>/dev/null | grep -E 'SumUpState|SumUpAPI\.class|SumUpPayment\.class|SumUpLogin\.class' | sed "s|^|$(basename $j): |"
+          done | sort -u | head -40
 
       - uses: actions/upload-artifact@v4
         with:
