@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Kassenschublade mit Bon -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFFDF9" android:pathData="M42,30h24v22h-24z" />
+    <path android:fillColor="#0D6B5E" android:pathData="M46,36h16v2h-16zM46,41h12v2h-12zM46,46h14v2h-14z" />
+    <path android:fillColor="#FFFDF9" android:pathData="M32,52h44a4,4 0,0 1,4 4v18a4,4 0,0 1,-4 4h-44a4,4 0,0 1,-4 -4v-18a4,4 0,0 1,4 -4z" />
+    <path android:fillColor="#0D6B5E" android:pathData="M46,63h16a2,2 0,0 1,0 4h-16a2,2 0,0 1,0 -4z" />
+</vector>

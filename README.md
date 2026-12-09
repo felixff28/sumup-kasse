@@ -1,0 +1,69 @@
+# SumUp-Kasse
+
+Web-Kasse (läuft im Browser auf Tablet, Handy oder PC) mit SumUp-Kartenzahlung. Keine externen Pakete – nur Node.js ≥ 20.
+
+Zwei Wege, umschaltbar in den Einstellungen:
+
+| | **Solo Lite** (Standard) | **Solo** |
+|---|---|---|
+| Verbindung | Bluetooth zur SumUp-App | WLAN/Mobilfunk |
+| Ablauf | Kasse öffnet die SumUp-App mit dem Betrag (Payment Switch), App springt nach der Zahlung zurück | Kasse schickt den Betrag über die Cloud API direkt ans Terminal |
+| Kasse läuft auf | demselben Handy/Tablet wie die SumUp-App | beliebigem Gerät |
+| Nötig | Affiliate-Key + App-ID (API-Schlüssel optional zur Gegenprüfung) | API-Schlüssel, Händlercode, Affiliate-Key + App-ID |
+
+## Funktionen
+- Artikel-Kacheln mit Kategorien, freier Betrag per Ziffernblock
+- Barzahlung mit Rückgeldrechner
+- Kartenzahlung: Betrag wird an das Solo gesendet, Status live verfolgt, Abbruch möglich
+- Beleg (druckbar, 80-mm-Bonformat) mit MwSt-Ausweis 19 % / 7 % / 0 %
+- **Ohne Mehrwertsteuer (Standard):** für Kleinunternehmer nach § 19 UStG o. Ä. – keine MwSt-Angaben, Hinweis auf dem Beleg (anpassbar). In den Einstellungen abschaltbar, dann 19 %/7 %/0 % je Artikel.
+- **Bar-Display:** Tablet an der Bar öffnet `http://<server>:3000/#bar` (früher `#kueche`, geht weiterhin). Jedes Stück eines Küchen-Artikels erscheint als eigene Karte (Abholnummer, „Teil x von y“, Wartezeit mit Farbe ab 5/10 Min, Notiz) mit eigenem „Fertig“, Oben Reiter „Offen“ und „Fertig“ (dort Zurückholen). Ton und Bildschirm-wach per „Ton an“. Welche Artikel in die Küche gehen, steht pro Artikel („Geht an die Küche“, Standard: Kategorie Speisen). An der Kasse: optionale Notiz für die Küche und große Abholnummer nach dem Bezahlen.
+- **Pfand:** Einheitlich 2,00 € Pfand (in den Einstellungen änderbar, weitere Pfandarten möglich). Artikel mit Pfand buchen es automatisch mit (gleicher MwSt-Satz wie das Getränk). Pfandrückgabe zählt zurückgegebene Becher/Flaschen als Minusposition; mit Einkauf verrechnet oder bar ausgezahlt (geht in den Kassenstand ein). Tagesbericht zeigt Pfand eingenommen/erstattet.
+- **Event-Bericht:** Umsatz → „Event“: Zeitraum wählen (z. B. alle Festtage) → Umsatz je Tag mit stärkster Stunde, Bar/Karte, Becher & Pfand, alle Artikel, Kassenabschlüsse mit Differenzen; CSV-Export und Druck für den Kassenwart
+- **Pfand spenden (einzelne Becher):** ohne eigene Kachel – im Auszahlen-Fenster „♥ Davon spenden“ mit − / + pro Becher, Rest wird ausgezahlt; im Bon verschiebt „♥ 1 Becher spenden“ bzw. „↩ 1 Becher doch auszahlen“ jeweils einen Becher. Gespendete Becher zählen als zurück, das Geld bleibt als Spende in der Kasse; Spenden getrennt in Tages- und Event-Bericht
+- **Zutatenverbrauch:** Artikel → Zutaten (Einheit, Gebinde z. B. Flasche 70 cl, Bestand); Rezept je Cocktail im Artikel. Verbrauch je Tag/Event (Rezept wird beim Verkauf gemerkt), Restbestand und Warnleiste „Bald leer“ an der Kasse, Einkaufsliste (Ø je Verkaufstag × Tage + Puffer − Rest, in Gebinden) zum Drucken und im CSV
+- **Inventur:** Artikel → Zutaten → „Inventur starten“: alle Zutaten zählen (je Zeile in Gebinden oder Einheit), Soll/Ist/Differenz live, Abschluss in zwei Schritten; gezählte Mengen werden neuer Bestand. Inventuren gespeichert mit Druck und CSV; optional Einkaufspreis je Gebinde für Warenwert und Schwund in €. „Zugang buchen“ für Nachkäufe zwischen den Zählungen
+- **Becher im Umlauf:** ausgegebene minus zurückgenommene Pfandbecher und offenes Pfand (Umsatz-Ansicht), Rücklaufquote, Tageswerte; „Neu zählen ab jetzt“ z. B. vor jedem Event
+- **Kassenstand:** Kasse mit Anfangsbestand öffnen, Einlagen/Entnahmen mit Grund buchen, laufender Soll-Bestand (Anfang + Barverkäufe − Stornos + Einlagen − Entnahmen), Abschluss mit Zählprotokoll nach Stückelung, Differenz (Fehlbetrag/Überschuss), verbleibendem Wechselgeld und druckbarem Kassenabschluss; Verlauf aller Abschlüsse
+- **Umsatz je Stunde:** Säulendiagramm des gewählten Tages (stärkste Stunde hervorgehoben, Antippen zeigt Verkäufe, Ø-Bon, Bar/Karte) plus Stundentabelle
+- Tagesumsatz mit Bar/Karte-Aufteilung, MwSt-Tabelle, CSV-Export, Storno für Barverkäufe
+- Artikelverwaltung, Terminal koppeln/auswählen/entkoppeln, Akku-/Online-Status
+- Optionaler PIN-Schutz, Demo-Modus ohne SumUp-Konto
+
+## Android-App
+Im Ordner `android/` liegt eine Android-App mit SumUp-SDK: Solo Lite direkt per Bluetooth, läuft allein auf dem Gerät oder verbunden mit diesem Server. Details in `android/README.md`.
+
+## Schnellstart
+```bash
+npm start          # ohne .env → Demo-Modus
+# Browser: http://localhost:3000  (Tablet im selben WLAN: http://<IP-des-PCs>:3000)
+```
+
+## Live mit Solo Lite
+1. SumUp-App auf dem Kassen-Handy/-Tablet installieren, einloggen, Solo Lite per Bluetooth koppeln.
+2. Im SumUp-Dashboard einen **Affiliate Key** anlegen; als App-ID die Kennung eintragen, die SumUp für die Übergabe erwartet, und dieselbe in `SUMUP_APP_ID` setzen.
+3. Optional einen **API-Schlüssel** + Händlercode eintragen – dann prüft die Kasse jede Zahlung bei SumUp nach (`foreign_transaction_id` = Bon-ID).
+4. Die Kasse im Browser **desselben Geräts** öffnen, am besten über HTTPS (für den Rücksprung aus der App).
+
+**Bitte vor dem Echtbetrieb mit einem kleinen Betrag testen.** Payment Switch ist laut SumUp eine Legacy-Schnittstelle für App-zu-App-Übergaben; der Aufruf aus einem Browser ist nicht offiziell dokumentiert. Springt die App nicht zurück, zeigt die Kasse beim nächsten Öffnen „Zahlung offen“ zum manuellen Klären. Die offiziell empfohlene Alternative für Solo Lite wäre eine native App mit dem SumUp Android-/iOS-SDK.
+
+## Live mit Solo (Cloud API)
+1. Im SumUp-Dashboard einen **API-Schlüssel** erstellen und den **Händlercode** notieren (zum Testen: Sandbox-Händler + „Virtual Solo“).
+2. Einen **Affiliate Key** samt **App-ID** anlegen – die Cloud API verlangt ihn bei jedem Checkout.
+3. `.env.example` nach `.env` kopieren und ausfüllen, `POS_PIN` setzen.
+4. `npm start`, dann in der App **Einstellungen → Terminal**: Solo abmelden → *Verbindungen → API → Verbinden*, Code eingeben → **Koppeln**.
+
+### Zahlungsstatus
+- **Mit `PUBLIC_URL`** (öffentliche HTTPS-Adresse, z. B. via Reverse-Proxy oder Cloudflare Tunnel): SumUp ruft `/api/sumup/webhook` auf. Der Webhook-Inhalt wird nicht blind übernommen, sondern per Transactions-API gegengeprüft.
+- **Ohne `PUBLIC_URL`**: Der Server fragt `GET /v2.1/merchants/{code}/transactions?client_transaction_id=…` alle paar Sekunden ab.
+
+## Aufbau
+| Datei | Inhalt |
+|---|---|
+| `server.js` | HTTP-Server, statische Dateien, PIN, Webhook, JSON-Speicher (`data/db.json`) |
+| `sumup.js` | SumUp Cloud API: Checkout, Abbruch, Status, Terminals |
+| `public/core.js` | Kassenlogik (Artikel, Bons, MwSt, Tagesbericht) – läuft auch im Browser für die Demo |
+| `public/index.html` | Oberfläche |
+
+## Wichtig für den Einsatz in Deutschland
+Elektronische Kassen müssen nach **KassenSichV** an eine zertifizierte **TSE** angebunden sein, Belege brauchen die TSE-Signatur, und die Kasse muss beim Finanzamt gemeldet werden. Diese App enthält **keine TSE** – für den echten Betrieb ist z. B. eine Cloud-TSE (fiskaly, Deutsche Fiskal, …) nachzurüsten. Kartenumsätze selbst sind in SumUp dokumentiert; Erstattungen erfolgen in der SumUp-App.

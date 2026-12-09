@@ -1,0 +1,170 @@
+// server.js – Kassen-Server ohne externe Abhängigkeiten (Node 20+)
+import http from 'node:http';
+import { readFile, writeFile, rename, mkdir } from 'node:fs/promises';
+import { existsSync, readFileSync } from 'node:fs';
+import { timingSafeEqual } from 'node:crypto';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createCore, seedDb, createMockPayments } from './public/core.js';
+import { createSumUpPayments } from './sumup.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+// .env einlesen (ohne Zusatzpaket); echte Umgebungsvariablen haben Vorrang
+const envFile = path.join(__dirname, '.env');
+if (existsSync(envFile)) {
+  for (const line of readFileSync(envFile, 'utf8').split(/\r?\n/)) {
+    const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/i);
+    if (m && !line.trim().startsWith('#') && process.env[m[1]] === undefined)
+      process.env[m[1]] = m[2].replace(/^(['"])(.*)\1$/, '$2');
+  }
+}
+const env = process.env;
+
+const PORT = Number(env.PORT || 3000);
+const HOST = env.HOST || '0.0.0.0';
+const TZ = env.TZ_POS || 'Europe/Berlin';
+const PIN = env.POS_PIN || '';
+const DATA_DIR = env.DATA_DIR || path.join(__dirname, 'data');
+const DB_FILE = path.join(DATA_DIR, 'db.json');
+const PUBLIC_DIR = path.join(__dirname, 'public');
+
+const hasApi = Boolean(env.SUMUP_API_KEY && env.SUMUP_MERCHANT_CODE);
+const hasSwitch = Boolean(env.SUMUP_AFFILIATE_KEY && env.SUMUP_APP_ID);
+const live = (hasApi || hasSwitch) && env.SUMUP_MOCK !== '1';
+
+// ---------- Datenbank (JSON-Datei, atomar geschrieben) ----------
+await mkdir(DATA_DIR, { recursive: true });
+const db = existsSync(DB_FILE) ? JSON.parse(readFileSync(DB_FILE, 'utf8')) : seedDb();
+if (env.CURRENCY) db.settings.currency = env.CURRENCY;
+if (['switch', 'cloud'].includes(env.SUMUP_CARD_MODE)) db.settings.cardMode = env.SUMUP_CARD_MODE;
+let writing = Promise.resolve();
+const save = () =>
+  (writing = writing.then(async () => {
+    const tmp = `${DB_FILE}.tmp`;
+    await writeFile(tmp, JSON.stringify(db, null, 1));
+    await rename(tmp, DB_FILE);
+  }).catch((e) => console.error('Speichern fehlgeschlagen:', e)));
+await save();
+
+// ---------- Zahlungsanbieter ----------
+const payments = live
+  ? createSumUpPayments({
+      apiKey: env.SUMUP_API_KEY,
+      merchantCode: env.SUMUP_MERCHANT_CODE,
+      affiliateKey: env.SUMUP_AFFILIATE_KEY,
+      appId: env.SUMUP_APP_ID,
+      publicUrl: env.PUBLIC_URL,
+      currency: db.settings.currency,
+    })
+  : createMockPayments(db);
+
+const core = createCore({ db, save, payments, tz: TZ });
+
+// Hintergrund-Abgleich: offene Kartenzahlungen regelmäßig prüfen (falls kein Webhook ankommt)
+setInterval(async () => {
+  const pending = db.orders.filter((o) => o.method === 'card' && o.status === 'pending');
+  for (const o of pending) await core.refresh(o);
+}, 5000).unref();
+
+// ---------- HTTP ----------
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.webmanifest': 'application/manifest+json',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon',
+};
+
+function send(res, status, data) {
+  const body = JSON.stringify(data);
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(body);
+}
+
+function readBody(req, limit = 1_000_000) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > limit) { reject(Object.assign(new Error('Anfrage zu groß'), { status: 413 })); req.destroy(); }
+      else chunks.push(c);
+    });
+    req.on('end', () => {
+      if (!chunks.length) return resolve({});
+      try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8'))); }
+      catch { reject(Object.assign(new Error('Ungültiges JSON'), { status: 400 })); }
+    });
+    req.on('error', reject);
+  });
+}
+
+function pinOk(req) {
+  if (!PIN) return true;
+  const given = Buffer.from(String(req.headers['x-pos-pin'] || ''));
+  const want = Buffer.from(PIN);
+  return given.length === want.length && timingSafeEqual(given, want);
+}
+
+async function serveStatic(req, res, pathname) {
+  let file = path.normalize(path.join(PUBLIC_DIR, pathname === '/' ? 'index.html' : pathname));
+  if (!file.startsWith(PUBLIC_DIR)) { res.writeHead(403); return res.end(); }
+  try {
+    const data = await readFile(file);
+    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
+    res.end(data);
+  } catch {
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('Nicht gefunden');
+  }
+}
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://localhost');
+  const { pathname } = url;
+  try {
+    // SumUp-Webhook: Ergebnis kommt hier an, wird aber über die API gegengeprüft
+    if (pathname === '/api/sumup/webhook' && req.method === 'POST') {
+      const body = await readBody(req).catch(() => ({}));
+      const p = body.payload || body;
+      const ctid = p.client_transaction_id;
+      send(res, 200, { ok: true });
+      if (ctid) {
+        const o = await core.refreshByClientTransactionId(ctid);
+        console.log(`Webhook ${body.event_type || ''} für ${ctid}: ${o ? o.status : 'unbekannte Bestellung'}`);
+      }
+      return;
+    }
+
+    if (pathname.startsWith('/api/')) {
+      if (pathname !== '/api/health' && !pinOk(req)) return send(res, 401, { error: 'PIN erforderlich' });
+      const body = ['POST', 'PUT', 'PATCH'].includes(req.method) ? await readBody(req) : {};
+      const result = await core.handle(req.method, pathname, body, Object.fromEntries(url.searchParams));
+      return send(res, 200, pathname === '/api/health' ? { ...result, pinRequired: Boolean(PIN) } : result);
+    }
+
+    if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, { error: 'Methode nicht erlaubt' });
+    return serveStatic(req, res, pathname);
+  } catch (e) {
+    const status = e.status && e.status >= 400 && e.status < 600 ? e.status : 500;
+    if (status >= 500) console.error(e);
+    send(res, status, { error: e.message || 'Serverfehler' });
+  }
+});
+
+server.listen(PORT, HOST, () => {
+  console.log(`\n  Kasse läuft auf http://localhost:${PORT}`);
+  console.log(`  Modus: ${live ? 'LIVE (SumUp)' : 'DEMO (keine echten Zahlungen)'} · Karte über ${db.settings.cardMode === 'switch' ? 'SumUp-App / Solo Lite' : 'Cloud API / Solo'}`);
+  if (live && !hasSwitch)
+    console.warn('  ⚠ SUMUP_AFFILIATE_KEY / SUMUP_APP_ID fehlen – beide Kartenwege brauchen sie.');
+  if (live && hasSwitch && !hasApi)
+    console.log('  Hinweis: Ohne SUMUP_API_KEY werden App-Zahlungen nicht bei SumUp gegengeprüft.');
+  if (live && hasApi && db.settings.cardMode === 'cloud' && !env.PUBLIC_URL)
+    console.log('  Hinweis: Ohne PUBLIC_URL kein Webhook – Zahlungsstatus wird per API-Abfrage ermittelt.');
+  if (!PIN) console.log('  Hinweis: Kein POS_PIN gesetzt – jeder im Netzwerk kann die Kasse bedienen.');
+  console.log('');
+});

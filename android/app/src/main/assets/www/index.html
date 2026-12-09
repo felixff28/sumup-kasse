@@ -1,0 +1,2188 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#f3efe8">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Kasse</title>
+<style>
+:root{
+  --bg:#f3efe8; --surface:#fffdf9; --surface-2:#ebe5da; --ink:#1c1a17; --muted:#6e675c; --line:#ddd5c7;
+  --accent:#0d6b5e; --accent-ink:#fff; --cash:#1f5f3a; --card:#1c1a17; --danger:#b4372b; --warn:#b7791f;
+  --radius:14px; --shadow:0 1px 0 rgba(0,0,0,.04),0 6px 20px -8px rgba(40,30,10,.18);
+  --font: ui-sans-serif, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:var(--font);-webkit-tap-highlight-color:transparent}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+.num{font-variant-numeric:tabular-nums}
+#app{display:grid;grid-template-rows:auto 1fr auto;height:100dvh}
+
+/* Kopfzeile */
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;border-bottom:1px solid var(--line);background:var(--bg)}
+.brand{font-weight:750;letter-spacing:-.02em;font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.badges{display:flex;gap:6px;flex-shrink:0}
+.badge{font-size:12px;font-weight:600;padding:4px 9px;border-radius:999px;background:var(--surface-2);color:var(--muted);white-space:nowrap}
+.badge.live{background:#d7efe9;color:var(--accent)}
+.badge.demo{background:#f7e8c9;color:#7a5410}
+.badge.off{background:#f6dcd8;color:var(--danger)}
+
+main{overflow:hidden;position:relative;display:flex;flex-direction:column;min-height:0}
+.view{display:none;flex:1;min-height:0;overflow:auto;padding:16px}
+.view.active{display:block}
+#view-pos.active{display:block;padding:0;overflow:hidden;position:relative}
+
+/* Kasse */
+.pos{display:grid;grid-template-columns:1fr minmax(320px,380px);height:100%}
+.catalog{overflow:auto;padding:14px 16px 100px}
+.cats{display:flex;gap:8px;overflow-x:auto;padding-bottom:12px;scrollbar-width:none}
+.cats::-webkit-scrollbar{display:none}
+.chip{padding:8px 14px;border-radius:999px;background:var(--surface);border:1px solid var(--line);font-weight:600;font-size:14px;white-space:nowrap}
+.chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:10px}
+.tile{position:relative;text-align:left;background:var(--surface);border-radius:var(--radius);padding:14px 12px 12px;min-height:96px;display:flex;flex-direction:column;justify-content:space-between;box-shadow:var(--shadow);border:1px solid var(--line);overflow:hidden;transition:transform .08s}
+.tile:active{transform:scale(.97)}
+.tile::before{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;background:var(--c,#999)}
+.tile .n{font-weight:650;font-size:15px;line-height:1.2;hyphens:auto;-webkit-hyphens:auto;overflow-wrap:break-word}
+.tile .p{font-size:14px;color:var(--muted);margin-top:8px}
+.tile .q{position:absolute;top:8px;right:8px;min-width:24px;height:24px;border-radius:12px;background:var(--accent);color:#fff;font-size:13px;font-weight:700;display:grid;place-items:center;padding:0 6px}
+.tile.custom{background:transparent;border:1.5px dashed var(--line);box-shadow:none;align-items:flex-start}
+.tile.custom::before{display:none}
+.inv-row{display:grid;grid-template-columns:minmax(0,1fr) 84px 96px;gap:4px 10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.inv-row .nm{font-weight:650;overflow-wrap:anywhere;hyphens:auto}
+.inv-row .sub{font-size:13px;color:var(--muted);grid-column:1/-1}
+.inv-row .input{height:42px;text-align:right}
+.inv-row select.input{text-align:left;padding:0 6px;font-size:14px}
+.inv-row .d-minus{color:var(--danger);font-weight:700}
+.inv-row .d-plus{color:var(--warn);font-weight:700}
+.rec-row{display:grid;grid-template-columns:minmax(0,1fr) 78px 52px 32px;gap:6px;align-items:center;margin-bottom:6px}
+.rec-row .input{height:40px;font-size:15px;padding:0 8px}
+.rec-row .u{font-size:13px;color:var(--muted)}
+.ing-low{color:var(--danger);font-weight:700}
+.buy{font-weight:800;color:var(--accent)}
+.cups{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 18px;align-items:center}
+.cups .n{font-size:clamp(40px,10vw,56px);font-weight:800;letter-spacing:-.03em;line-height:1}
+.cups .u{font-size:15px;font-weight:700}
+.cups .sub{font-size:14px;color:var(--muted);line-height:1.5}
+.cups-bar{grid-column:1/-1;height:10px;border-radius:5px;background:var(--surface-2);overflow:hidden;margin-top:10px;display:flex}
+.cups-bar span{background:var(--accent);height:100%;border-radius:5px}
+.cups-legend{grid-column:1/-1;display:flex;justify-content:space-between;font-size:13px;color:var(--muted);margin-top:4px}
+.hchart{display:flex;align-items:flex-end;gap:2px;height:170px;padding-top:22px;border-bottom:1px solid var(--line);position:relative}
+.hcol{flex:1;min-width:0;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;cursor:pointer;position:relative}
+.hcol .bar{width:100%;max-width:24px;background:var(--accent);border-radius:4px 4px 0 0;min-height:0;transition:opacity .15s}
+.hcol.zero .bar{background:var(--line);height:2px!important;border-radius:1px}
+.hchart.sel .hcol:not(.on) .bar{opacity:.35}
+.hcol .cap{position:absolute;font-size:11px;font-weight:700;white-space:nowrap;color:var(--ink);transform:translateY(-16px)}
+.hx{display:flex;gap:2px;margin-top:4px}
+.hx span{flex:1;min-width:0;text-align:center;font-size:11px;color:var(--muted)}
+.hinfo{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:6px;min-height:40px}
+.hinfo b{font-size:18px}
+.htable{width:100%;border-collapse:collapse;font-size:14px;margin-top:12px}
+.htable td,.htable th{padding:6px 0;text-align:right;border-top:1px solid var(--line)}
+.htable td:first-child,.htable th:first-child{text-align:left}
+.htable th{color:var(--muted);font-weight:600;font-size:12px;border-top:0}
+.htable tr.on td{font-weight:700}
+.htable td+td,.htable th+th{padding-left:10px}
+@media (max-width:480px){.htable .opt{display:none}}
+/* Küche */
+#kitchen{display:none;min-height:100dvh;background:#ece6db}
+body.kitchen-mode #app,body.kitchen-mode #toast{display:none}
+body.kitchen-mode #kitchen{display:block}
+.k-top{position:sticky;top:0;z-index:5;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;background:var(--ink);color:var(--bg)}
+.k-top b{font-size:20px;letter-spacing:-.01em}
+.k-top .cnt{font-size:14px;opacity:.8;margin-left:10px}
+.k-top .btn{height:40px;font-size:14px;background:#3a3631;color:var(--bg)}
+.k-top .btn.on{background:var(--accent)}
+.k-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;padding:14px 16px;align-items:start}
+.k-card{background:var(--surface);border-radius:14px;box-shadow:var(--shadow);border-top:8px solid var(--age,#6e675c);display:flex;flex-direction:column;overflow:hidden}
+.k-head{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;column-gap:8px;padding:12px 14px 6px}
+.k-head .no{font-size:30px;font-weight:800;letter-spacing:-.02em}
+.k-head .age{font-size:15px;font-weight:700;color:var(--age,var(--muted))}
+.k-item{font-size:24px;font-weight:750;line-height:1.15;padding:2px 14px 0;letter-spacing:-.01em;overflow-wrap:anywhere}
+.k-part{font-size:13px;color:var(--muted);padding:4px 14px 0}
+.k-note{margin:10px 14px 0;padding:8px 10px;border-radius:8px;background:#f7e8c9;color:#5c400c;font-weight:700;font-size:16px}
+.k-foot{padding:12px 14px 14px;display:grid;gap:8px}
+.k-foot .btn{height:54px;font-size:18px}
+.k-foot .ghost{justify-self:center}
+.k-empty{grid-column:1/-1;text-align:center;color:var(--muted);font-size:20px;padding:80px 20px}
+.k-tabs{display:flex;background:#3a3631;border-radius:10px;padding:3px;gap:2px}
+.k-tabs button{height:36px;padding:0 14px;border-radius:8px;color:#cfc8bc;font-weight:700;font-size:15px}
+.k-tabs button span{display:inline-block;min-width:22px;padding:1px 6px;margin-left:4px;border-radius:999px;background:rgba(255,255,255,.12);font-size:13px}
+.k-tabs button.on{background:var(--bg);color:var(--ink)}
+.k-tabs button.on span{background:var(--accent);color:#fff}
+.k-card.donecard{opacity:.85;border-top-color:var(--accent)}
+.k-card.donecard .k-item{text-decoration:line-through;color:var(--muted)}
+.k-recent{padding:0 16px 24px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.k-recent button{padding:8px 12px;border-radius:999px;background:var(--surface);border:1px solid var(--line);font-weight:650;font-size:14px}
+.k-label{font-size:12px;font-weight:800;letter-spacing:.04em;color:var(--accent);padding:0 14px}
+.knote{width:100%;height:40px;border-radius:10px;border:1px solid var(--line);background:#fff;padding:0 10px;font-size:15px;margin-bottom:10px}
+.pickup{font-size:15px;margin-top:6px;padding:10px;border-radius:12px;background:var(--surface-2)}
+.pickup b{display:block;font-size:44px;letter-spacing:-.02em;line-height:1.1}
+body.novat .vat-only{display:none!important}
+.tile.has-q .n{padding-right:24px}
+.tile .dep{font-size:11px;color:var(--muted);font-weight:600;margin-top:2px}
+.line.ret .nm,.line.ret .amt{color:var(--accent)}
+.ghost.don-t{padding:6px 0;font-size:13px;color:#b0405a}
+.dep-edit{display:grid;grid-template-columns:minmax(0,1fr) 90px 84px 36px;gap:6px;align-items:center;margin-bottom:6px}
+.dep-edit .input{height:40px;font-size:15px;padding:0 8px}
+
+.cart{display:flex;flex-direction:column;background:var(--surface);border-left:1px solid var(--line);min-height:0}
+.cart-head{display:flex;justify-content:space-between;align-items:center;padding:14px 16px;border-bottom:1px solid var(--line)}
+.cart-head h2{margin:0;font-size:17px}
+.lines{list-style:none;margin:0;padding:6px 0;overflow:auto;flex:1}
+.line{display:grid;grid-template-columns:1fr auto;gap:4px 10px;padding:10px 16px;border-bottom:1px dashed var(--line)}
+.line .nm{font-weight:600}
+.line .sub{color:var(--muted);font-size:13px}
+.line .amt{text-align:right;font-weight:650}
+.qty{display:flex;align-items:center;gap:6px;justify-content:flex-end}
+.qty button{width:32px;height:32px;border-radius:10px;background:var(--surface-2);font-size:18px;font-weight:700;line-height:1}
+.qty span{min-width:22px;text-align:center;font-weight:650}
+.empty{color:var(--muted);text-align:center;padding:40px 20px;font-size:15px}
+.cart-foot{padding:14px 16px calc(14px + env(safe-area-inset-bottom));border-top:1px solid var(--line)}
+.total-row{display:flex;justify-content:space-between;align-items:baseline}
+.total-row strong{font-size:30px;letter-spacing:-.02em}
+.vat-note{color:var(--muted);font-size:12px;margin:2px 0 12px;min-height:15px}
+.pay{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.btn{height:56px;border-radius:12px;font-weight:700;font-size:17px;display:flex;align-items:center;justify-content:center;gap:8px;background:var(--surface-2)}
+.btn:disabled{opacity:.4}
+.btn.cash{background:var(--cash);color:#fff}
+.btn.card{background:var(--card);color:#fff}
+.btn.primary{background:var(--accent);color:#fff}
+.btn.danger{background:#f6dcd8;color:var(--danger)}
+.btn.sm{height:42px;font-size:15px;padding:0 14px}
+.ghost{color:var(--muted);font-weight:600;font-size:14px;padding:6px 8px}
+.cart-bar{display:none}
+.scrim{display:none}
+.pos{min-height:0}
+.catalog,.cart{min-height:0}
+.cart-close{display:none}
+
+/* Navigation */
+.tabs{display:flex;border-top:1px solid var(--line);background:var(--surface);padding-bottom:env(safe-area-inset-bottom)}
+.tabs button{flex:1;min-width:0;padding:10px 2px 9px;font-size:11.5px;font-weight:600;color:var(--muted);display:flex;flex-direction:column;align-items:center;gap:3px}
+.tabs button svg{width:22px;height:22px}
+.tabs button.on{color:var(--accent)}
+
+/* Allgemeine Karten / Listen */
+.wrap{max-width:820px;margin:0 auto}
+h2.sec{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:22px 0 8px}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;box-shadow:var(--shadow)}
+.row{display:flex;align-items:center;gap:10px}
+.row.between{justify-content:space-between}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.stat{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px}
+.stat .k{font-size:12px;color:var(--muted);font-weight:600}
+.stat .v{font-size:22px;font-weight:750;letter-spacing:-.02em;margin-top:4px}
+.list{list-style:none;margin:0;padding:0;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
+.list li{display:flex;align-items:center;gap:12px;padding:12px 14px;border-bottom:1px solid var(--line)}
+.list li:last-child{border-bottom:0}
+.list li.click{cursor:pointer}
+#readerList li{flex-wrap:wrap}
+#readerList .grow{min-width:140px}
+.list li.click:active{background:var(--surface-2)}
+.list .grow{flex:1;min-width:0}
+.list .t{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.list .s{color:var(--muted);font-size:13px}
+.dot{width:12px;height:12px;border-radius:50%;flex-shrink:0}
+.st{font-size:12px;font-weight:700;padding:3px 8px;border-radius:999px;white-space:nowrap}
+.st.paid{background:#d7efe9;color:var(--accent)}
+.st.pending{background:#f7e8c9;color:#7a5410}
+.st.failed,.st.cancelled{background:#f6dcd8;color:var(--danger)}
+.st.voided{background:var(--surface-2);color:var(--muted);text-decoration:line-through}
+table.mini{width:100%;border-collapse:collapse;font-size:14px}
+table.mini td,table.mini th{padding:6px 0;text-align:right}
+table.mini td:first-child,table.mini th:first-child{text-align:left}
+table.mini th{color:var(--muted);font-weight:600;font-size:12px}
+
+label.f{display:block;margin:12px 0}
+label.f span{display:block;font-size:13px;font-weight:600;color:var(--muted);margin-bottom:5px}
+.input{width:100%;height:46px;border-radius:10px;border:1px solid var(--line);background:#fff;padding:0 12px;font-size:16px}
+textarea.input{height:auto;padding:10px 12px;min-height:70px;resize:vertical}
+.input:focus{outline:2px solid var(--accent);outline-offset:-1px}
+.swatches{display:flex;flex-wrap:wrap;gap:8px}
+.swatches button{width:34px;height:34px;border-radius:10px;border:3px solid transparent}
+.swatches button.on{border-color:var(--ink)}
+.hint{color:var(--muted);font-size:13px;line-height:1.45}
+.banner{background:#f7e8c9;color:#5c400c;font-size:13px;padding:8px 16px;text-align:center}
+
+/* Overlay / Sheets */
+.overlay{position:fixed;inset:0;background:rgba(28,26,23,.45);display:none;align-items:center;justify-content:center;z-index:50;padding:16px}
+.overlay.open{display:flex}
+.sheet{background:var(--surface);border-radius:18px;width:100%;max-width:440px;max-height:calc(100dvh - 32px);overflow:auto;padding:20px;box-shadow:0 20px 60px -10px rgba(0,0,0,.35);animation:pop .16s ease-out}
+@keyframes pop{from{transform:translateY(12px);opacity:0}to{transform:none;opacity:1}}
+.sheet h3{margin:0 0 4px;font-size:20px}
+.sheet .big{font-size:40px;font-weight:800;letter-spacing:-.03em;margin:6px 0}
+.sheet .actions{display:grid;gap:10px;margin-top:18px}
+.sheet .actions.two{grid-template-columns:1fr 1fr}
+.center{text-align:center}
+.quick{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}
+.quick button{height:46px;border-radius:10px;background:var(--surface-2);font-weight:700}
+.change{display:flex;justify-content:space-between;align-items:baseline;padding:12px 14px;border-radius:12px;background:var(--surface-2);margin-top:8px}
+.change strong{font-size:24px}
+.keypad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+.keypad button{height:58px;border-radius:12px;background:var(--surface-2);font-size:22px;font-weight:650}
+.display{font-size:40px;font-weight:800;text-align:right;padding:8px 4px;letter-spacing:-.02em}
+.spinner{width:64px;height:64px;margin:18px auto;border-radius:50%;border:6px solid var(--surface-2);border-top-color:var(--accent);animation:spin .9s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.icon-ok,.icon-x{width:72px;height:72px;margin:10px auto;border-radius:50%;display:grid;place-items:center;font-size:38px;font-weight:800;color:#fff}
+.icon-ok{background:var(--accent)} .icon-x{background:var(--danger)}
+
+/* Beleg */
+.receipt{font-family:var(--mono);font-size:13px;background:#fff;border:1px solid var(--line);border-radius:10px;padding:16px;line-height:1.45}
+.receipt .c{text-align:center}
+.receipt .r{display:flex;justify-content:space-between;gap:8px}
+.receipt hr{border:0;border-top:1px dashed #999;margin:8px 0}
+.receipt .tot{font-weight:800;font-size:16px}
+#printArea{display:none}
+
+.drawer{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:12px}
+@media (max-width:700px){.drawer{grid-template-columns:1fr}}
+.soll .k{font-size:13px;color:var(--muted);font-weight:600}
+.soll .v{font-size:clamp(34px,8vw,48px);font-weight:800;letter-spacing:-.03em;margin:2px 0 10px}
+.brk{display:grid;gap:6px;font-size:15px}
+.brk div{display:flex;justify-content:space-between}
+.brk .tot{border-top:1px solid var(--line);padding-top:8px;font-weight:750}
+.acts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.acts .full{grid-column:1/-1}
+.denoms{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:6px 14px;margin:10px 0}
+.denom{display:grid;grid-template-columns:58px minmax(0,1fr) 84px;align-items:center;gap:6px;font-size:14px}
+.denom input{height:40px;text-align:center;padding:0 4px}
+.denom .sum{text-align:right;color:var(--muted)}
+.diff{display:flex;justify-content:space-between;align-items:baseline;padding:12px 14px;border-radius:12px;margin-top:8px;font-weight:700}
+.diff.ok{background:#d7efe9;color:var(--accent)} .diff.minus{background:#f6dcd8;color:var(--danger)} .diff.plus{background:#f7e8c9;color:#7a5410}
+.diff strong{font-size:22px}
+.seg{display:grid;grid-template-columns:1fr 1fr;background:var(--surface-2);border-radius:10px;padding:3px;margin:10px 0}
+.seg button{height:36px;border-radius:8px;font-weight:650;font-size:14px;color:var(--muted)}
+.seg button.on{background:var(--surface);color:var(--ink);box-shadow:var(--shadow)}
+.amt-in{color:var(--accent)} .amt-out{color:var(--danger)}
+#toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%) translateY(20px);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;font-weight:600;opacity:0;pointer-events:none;transition:.2s;z-index:80;max-width:90vw;text-align:center}
+#toast.show{opacity:1;transform:translateX(-50%)}
+#toast.err{background:var(--danger);color:#fff}
+
+/* Mobil: Bon als ausfahrbares Panel */
+@media (max-width: 820px){
+  .pos{grid-template-columns:1fr}
+  .catalog{padding-bottom:96px}
+  .grid{grid-template-columns:repeat(auto-fill,minmax(112px,1fr))}
+  .cart{position:fixed;left:0;right:0;bottom:0;top:12dvh;z-index:40;border-radius:18px 18px 0 0;border:0;box-shadow:0 -10px 40px -10px rgba(0,0,0,.3);transform:translateY(105%);transition:transform .22s ease}
+  body.cart-open .cart{transform:none}
+  body.cart-open .scrim{display:block}
+  .scrim{display:none;position:fixed;inset:0;background:rgba(28,26,23,.4);z-index:39}
+  .cart-close{display:inline-block}
+  .cart-bar{display:flex;position:absolute;left:12px;right:12px;bottom:12px;height:58px;border-radius:14px;background:var(--ink);color:var(--bg);align-items:center;justify-content:space-between;padding:0 18px;font-weight:700;font-size:16px;box-shadow:0 10px 30px -8px rgba(0,0,0,.45);z-index:5}
+  .cart-bar .cnt{background:var(--accent);border-radius:999px;padding:2px 9px;font-size:13px;margin-right:8px}
+  .cart-bar.hidden{display:none}
+}
+
+@media print{
+  body *{visibility:hidden}
+  #printArea,#printArea *{visibility:visible}
+  #printArea{display:block;position:absolute;left:0;top:0;width:80mm}
+  #printArea .receipt{border:0;padding:0}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <header class="top">
+    <div class="brand" id="shopName">Kasse</div>
+    <div class="badges"><span class="badge" id="modeBadge">…</span><span class="badge" id="readerBadge">–</span></div>
+  </header>
+
+  <main>
+    <div id="lowBanner" class="banner" hidden style="background:#f6dcd8;color:#8a2a20;cursor:pointer"></div>
+    <div id="demoBanner" class="banner" hidden>Demo-Modus: Kartenzahlungen werden nur simuliert.</div>
+
+    <section id="view-pos" class="view active">
+      <div class="pos">
+        <div class="catalog">
+          <div class="cats" id="cats"></div>
+          <div class="grid" id="grid"></div>
+        </div>
+        <div class="scrim" id="scrim"></div>
+        <aside class="cart" id="cart">
+          <div class="cart-head">
+            <h2>Aktueller Bon</h2>
+            <div class="row">
+              <button class="ghost" id="clearCart">Leeren</button>
+              <button class="ghost cart-close" id="closeCart">Schließen</button>
+            </div>
+          </div>
+          <ul class="lines" id="lines"></ul>
+          <div class="cart-foot">
+            <input class="knote" id="kNote" placeholder="Notiz für die Bar (optional)" maxlength="200" hidden>
+            <div class="total-row"><span>Summe</span><strong class="num" id="total">0,00 €</strong></div>
+            <div class="vat-note num" id="vatNote"></div>
+            <div class="pay">
+              <button class="btn cash" id="payCash">Bar</button>
+              <button class="btn card" id="payCard">Karte</button>
+            </div>
+          </div>
+        </aside>
+      </div>
+      <button class="cart-bar hidden" id="cartBar"><span><span class="cnt" id="cartCount">0</span>Bon</span><span class="num" id="cartBarTotal"></span></button>
+    </section>
+
+    <section id="view-cash" class="view">
+      <div class="wrap" id="cashWrap"></div>
+    </section>
+
+    <section id="view-history" class="view">
+      <div class="wrap">
+        <div class="seg" id="histSeg" style="max-width:320px;margin-top:0"><button data-m="day" class="on">Tag</button><button data-m="event">Event</button></div>
+        <div id="eventView" hidden>
+          <div class="row" style="flex-wrap:wrap">
+            <label class="f" style="margin:0;flex:1;min-width:140px"><span>Von</span><input type="date" class="input" id="evFrom"></label>
+            <label class="f" style="margin:0;flex:1;min-width:140px"><span>Bis</span><input type="date" class="input" id="evTo"></label>
+          </div>
+          <div class="row" style="margin-top:10px;flex-wrap:wrap"><button class="btn sm" id="evCsv">CSV-Export</button><button class="btn sm" id="evPrint">Drucken</button></div>
+          <div id="evBody"></div>
+        </div>
+        <div id="dayView">
+        <div class="row between">
+          <input type="date" class="input" id="histDate" style="max-width:200px">
+          <button class="btn sm" id="exportCsv">CSV-Export</button>
+        </div>
+        <h2 class="sec">Tagesübersicht</h2>
+        <div class="stats" id="stats"></div>
+        <div class="panel" style="margin-top:10px"><table class="mini num" id="vatTable"></table></div>
+        <div id="cupsWrap"></div>
+        <div id="usageWrap"></div>
+        <h2 class="sec">Umsatz je Stunde</h2>
+        <div class="panel" id="hourPanel"></div>
+        <h2 class="sec">Verkäufe</h2>
+        <ul class="list" id="orderList"></ul>
+        </div>
+      </div>
+    </section>
+
+    <section id="view-products" class="view">
+      <div class="wrap">
+        <div class="seg" id="prodSeg" style="max-width:320px;margin-top:0"><button data-m="items" class="on">Artikel</button><button data-m="ings">Zutaten</button></div>
+        <div id="itemsView">
+          <div class="row between">
+            <h2 class="sec" style="margin:0">Artikel</h2>
+            <button class="btn sm primary" id="addProduct">+ Neuer Artikel</button>
+          </div>
+          <ul class="list" id="productList" style="margin-top:12px"></ul>
+        </div>
+        <div id="ingsView" hidden>
+          <div class="row between">
+            <h2 class="sec" style="margin:0">Zutaten</h2>
+            <button class="btn sm primary" id="addIng">+ Neue Zutat</button>
+          </div>
+          <p class="hint">Rezepte legst du beim Artikel fest (Artikel antippen → Rezept). Mit Bestand zeigt die Kasse, wie viel noch da ist.</p>
+          <ul class="list" id="ingList"></ul>
+          <div class="row" style="margin-top:14px;flex-wrap:wrap"><button class="btn sm primary" id="invStart">Inventur starten</button></div>
+          <h2 class="sec">Inventuren</h2>
+          <ul class="list" id="invList"></ul>
+        </div>
+      </div>
+    </section>
+
+    <section id="view-settings" class="view">
+      <div class="wrap">
+        <div id="appSettings" hidden>
+          <h2 class="sec">SumUp in der Android-App</h2>
+          <div class="panel">
+            <div class="hint" id="appStatus">…</div>
+            <div class="acts" style="grid-template-columns:1fr 1fr">
+              <button class="btn sm primary" id="appLogin">SumUp anmelden</button>
+              <button class="btn sm" id="appReader">Solo Lite verbinden</button>
+              <button class="btn sm" id="appLogout">Abmelden</button>
+              <button class="btn sm" id="appRefresh">Status aktualisieren</button>
+            </div>
+            <label class="f" id="appAffWrap"><span>Affiliate Key (aus dem SumUp-Dashboard)</span>
+              <div class="row"><input class="input" id="appAff" autocapitalize="off" spellcheck="false" placeholder="sup_afk_…"><button class="btn sm" id="appAffSave">Speichern</button></div></label>
+          </div>
+          <h2 class="sec">Verbindung</h2>
+          <div class="panel">
+            <p class="hint" style="margin-top:0">Leer lassen: Die Kasse speichert alles nur auf diesem Gerät. Mit Server-Adresse (z. B. <span class="num">http://192.168.1.20:3000</span>) teilen sich Kasse und Bar-Tablet die Daten.</p>
+            <div class="row"><input class="input" id="appServer" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="nur dieses Gerät"><button class="btn sm primary" id="appServerSave">Speichern</button></div>
+          </div>
+        </div>
+
+        <div id="webCardSettings">
+        <h2 class="sec">Kartenzahlung</h2>
+        <div class="panel">
+          <label class="row" style="margin:4px 0 10px"><input type="radio" name="cardMode" value="switch" style="width:20px;height:20px"> <span><b>Solo Lite</b> über die SumUp-App</span></label>
+          <label class="row" style="margin:0 0 4px"><input type="radio" name="cardMode" value="cloud" style="width:20px;height:20px"> <span><b>Solo</b> über die Cloud API (WLAN/Mobilfunk)</span></label>
+        </div>
+
+        <h2 class="sec">SumUp-Kartenterminal</h2>
+        <div class="panel" id="switchPanel">
+          <div class="hint" id="switchInfo"></div>
+          <ol class="hint" style="padding-left:18px;margin:10px 0 0">
+            <li>SumUp-App auf <b>demselben Handy/Tablet</b> installieren, auf dem diese Kasse läuft, und einloggen.</li>
+            <li>Solo Lite in der SumUp-App per Bluetooth koppeln.</li>
+            <li>Bei „Karte“ öffnet die Kasse die SumUp-App mit dem Betrag. Nach der Zahlung springt die App hierher zurück.</li>
+          </ol>
+        </div>
+        <div class="panel" id="cloudPanel">
+          <div class="hint" id="modeInfo"></div>
+          <ul class="list" id="readerList" style="margin-top:12px"></ul>
+          <h3 style="font-size:15px;margin:18px 0 0">Neues Solo-Terminal koppeln</h3>
+          <p class="hint">Am Solo abmelden, dann <b>Verbindungen → API → Verbinden</b> wählen. Der angezeigte Code ist 5 Minuten gültig.</p>
+          <div class="row" style="flex-wrap:wrap">
+            <input class="input" id="pairCode" placeholder="Kopplungscode" autocapitalize="characters" style="flex:1;min-width:140px;text-transform:uppercase">
+            <input class="input" id="pairName" placeholder="Name, z. B. Theke" style="flex:1;min-width:140px">
+            <button class="btn sm primary" id="pairBtn">Koppeln</button>
+          </div>
+        </div>
+        </div>
+
+        <h2 class="sec">Bar-Display</h2>
+        <div class="panel">
+          <p class="hint" style="margin-top:0">Öffne diese Adresse im Browser des Tablets an der Bar. Es zeigt jedes bezahlte Getränk, bei dem „Geht an die Bar“ aktiv ist, als eigene Karte.</p>
+          <div class="row" style="flex-wrap:wrap"><input class="input num" id="kUrl" readonly style="flex:1;min-width:200px;font-size:14px"><button class="btn sm primary" id="kOpen">Bar-Ansicht öffnen</button></div>
+          <p class="hint" id="kDemoHint" hidden>In der Demo sieht die Bar-Ansicht nur Bestellungen aus diesem Browser. Für ein zweites Tablet muss die Kasse auf deinem Server laufen.</p>
+        </div>
+
+        <h2 class="sec">Pfandarten</h2>
+        <div class="panel">
+          <p class="hint vat-only" style="margin-top:0">Beim Verkauf übernimmt das Pfand den MwSt-Satz des Artikels. Der Satz hier gilt für Rückgaben. 0 % = Pfand immer ohne USt.</p>
+          <div class="dep-edit hint" style="margin-bottom:2px"><span>Name</span><span>Betrag</span><span class="vat-only">MwSt</span><span></span></div>
+          <div id="depList"></div>
+          <div class="row" style="margin-top:8px"><button class="btn sm" id="depAdd">+ Pfandart</button><button class="btn sm primary" id="depSave">Speichern</button></div>
+        </div>
+
+        <h2 class="sec">Geschäft & Beleg</h2>
+        <div class="panel">
+          <label class="f"><span>Name des Geschäfts</span><input class="input" id="setShop"></label>
+          <label class="f"><span>Fußzeile auf dem Beleg</span><textarea class="input" id="setFooter"></textarea></label>
+          <label class="row" style="margin:14px 0 4px"><input type="checkbox" id="setNoVat" style="width:20px;height:20px"> <span><b>Keine Mehrwertsteuer</b> (z. B. Kleinunternehmer)</span></label>
+          <label class="f" id="vatNoteWrap"><span>Hinweis auf dem Beleg</span><input class="input" id="setVatNote"></label>
+          <button class="btn sm primary" id="saveSettings">Speichern</button>
+        </div>
+
+        <div id="demoTools" hidden>
+          <h2 class="sec">Demo</h2>
+          <div class="panel">
+            <p class="hint" style="margin-top:0">Die Demo speichert alles nur in diesem Browser.</p>
+            <button class="btn sm danger" id="resetDemo">Demo-Daten zurücksetzen</button>
+          </div>
+        </div>
+        <p class="hint" style="margin:24px 0 8px">Hinweis: In Deutschland müssen elektronische Kassen nach KassenSichV eine zertifizierte TSE nutzen. Diese App enthält keine TSE-Anbindung.</p>
+      </div>
+    </section>
+  </main>
+
+  <nav class="tabs" id="tabs">
+    <button data-view="pos" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M8 15h3"/></svg>Kasse</button>
+    <button data-view="cash"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/></svg>Kassenstand</button>
+    <button data-view="history"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/></svg>Umsatz</button>
+    <button data-view="products"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7 12 3 4 7v10l8 4 8-4z"/><path d="m4 7 8 4 8-4M12 11v10"/></svg>Artikel</button>
+    <button data-view="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Einstellungen</button>
+  </nav>
+</div>
+
+<div id="kitchen">
+  <header class="k-top">
+    <div class="row" style="gap:14px"><b>Bar</b>
+      <div class="k-tabs" id="kTabs"><button data-t="open" class="on">Offen <span class="num" id="kOpenN">0</span></button><button data-t="done">Fertig <span class="num" id="kDoneN">0</span></button></div>
+      <span class="cnt" id="kCounts"></span></div>
+    <div class="row"><span class="num" id="kClock" style="font-weight:700;margin-right:4px"></span>
+      <button class="btn" id="kSound">Ton aus</button><button class="btn" id="kBack">Zur Kasse</button></div>
+  </header>
+  <div class="k-grid" id="kGrid"></div>
+</div>
+
+<div class="overlay" id="overlay"><div class="sheet" id="sheet"></div></div>
+<div id="printArea"></div>
+<div id="toast"></div>
+
+<script type="module">
+import { createCore, seedDb, createMockPayments, depositLabel } from './core.js';
+
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const COLORS = ['#8a5a3b', '#c49a6c', '#d98b3a', '#d9a521', '#7a8f3a', '#5f8a4e', '#0d6b5e', '#4f8bb3', '#4a5bb0', '#8a4fb3', '#c0566b', '#6b6b6b'];
+const STATUS = { paid: 'Bezahlt', pending: 'Offen', failed: 'Fehlgeschlagen', cancelled: 'Abgebrochen', voided: 'Storniert' };
+
+const state = { health: null, products: [], cart: [], cat: 'Alle', settings: {}, view: 'pos' };
+let fmtMoney = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });
+const eur = (c) => fmtMoney.format((c || 0) / 100);
+const parseMoney = (s) => {
+  const n = Number(String(s).trim().replace(/\s|€/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.'));
+  return Number.isFinite(n) ? Math.round(n * 100) : NaN;
+};
+const today = () => new Date().toLocaleDateString('sv-SE');
+const timeOf = (iso) => new Date(iso).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+
+// ---------------- API: Server oder lokale Demo ----------------
+let api;
+const PIN_KEY = 'pos-pin';
+const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+const lsDel = (k) => { try { localStorage.removeItem(k); } catch {} };
+const SWITCH_KEY = 'pos-switch-pending';
+const getPin = () => { try { return sessionStorage.getItem(PIN_KEY) || ''; } catch { return ''; } };
+const setPin = (p) => { try { sessionStorage.setItem(PIN_KEY, p); } catch {} };
+
+function remoteApi() {
+  async function call(method, path, body, retry = true) {
+    const r = await fetch(path, {
+      method,
+      headers: { 'Content-Type': 'application/json', 'X-POS-PIN': getPin() },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    if (r.status === 401 && retry) {
+      const pin = prompt('Kassen-PIN eingeben');
+      if (pin == null) throw new Error('PIN erforderlich');
+      setPin(pin);
+      return call(method, path, body, true);
+    }
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data.error || `Fehler ${r.status}`);
+    return data;
+  }
+  return { demo: false, call };
+}
+
+// ---------------- Android-App-Brücke ----------------
+const AP = window.AndroidPOS || null;
+const isApp = Boolean(AP);
+const appInfo = () => { try { return JSON.parse(AP.info()); } catch { return {}; } };
+const appWaiters = {};
+// Die App ruft window.__androidPosResult({ type, ... }) nach Zahlung, Login usw. auf
+window.__androidPosResult = (r) => {
+  const w = appWaiters[r?.type];
+  if (w) { delete appWaiters[r.type]; w(r); }
+  if (r?.type === 'login' || r?.type === 'reader') { loadHealth().catch(() => {}); if (state.view === 'settings') renderAppSettings(); }
+};
+const waitApp = (type) => new Promise((resolve) => { appWaiters[type] = resolve; });
+
+function appPayments() {
+  return {
+    info: () => ({ mode: 'app', merchant: null, webhook: false, affiliate: true, cloud: false, switch: false }),
+    canVerify: false,
+    switchConfig: () => null,
+    async startCheckout() { throw new Error('Kartenzahlung läuft über die App'); },
+    async cancelCheckout() {},
+    async checkStatus() { return { status: 'pending' }; },
+    async listReaders() { return []; },
+    async pairReader() { throw new Error('In der App nicht nötig'); },
+    async unpairReader() {},
+    async readerStatus() { return {}; },
+  };
+}
+
+function localApi() {
+  const KEY = isApp ? 'pos-app-db' : 'pos-demo-db';
+  let db = null;
+  try { db = JSON.parse(localStorage.getItem(KEY)); } catch {}
+  if (!db || !db.products) db = seedDb();
+  const save = async () => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch {} };
+  const core = createCore({ db, save, payments: isApp ? appPayments() : createMockPayments(db) });
+  save();
+  return {
+    demo: !isApp,
+    reset() { try { localStorage.removeItem(KEY); } catch {} location.reload(); },
+    async call(method, path, body) {
+      const u = new URL(path, 'http://local/');
+      try {
+        const res = await core.handle(method, u.pathname, body ? JSON.parse(JSON.stringify(body)) : {}, Object.fromEntries(u.searchParams));
+        return JSON.parse(JSON.stringify(res));
+      } catch (e) { throw new Error(e.message); }
+    },
+  };
+}
+
+async function initApi() {
+  try {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 4000);
+    const r = await fetch('api/health', { signal: ctrl.signal });
+    clearTimeout(t);
+    if (r.ok && (r.headers.get('content-type') || '').includes('json')) {
+      const h = await r.json();
+      if (h && h.ok) { api = remoteApi(); return; }
+    }
+  } catch {}
+  api = localApi();
+  if (isApp) { const x = appInfo(); if (x.serverUrl) toast(`Server ${x.serverUrl} nicht erreichbar – Daten nur auf diesem Gerät`, true); }
+}
+
+// ---------------- UI-Helfer ----------------
+let toastTimer;
+function toast(msg, err = false) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.className = 'show' + (err ? ' err' : '');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (t.className = ''), err ? 4500 : 2200);
+}
+let sheetToken = 0;
+function openSheet(html, { dismissable = true } = {}) {
+  sheetToken++;
+  const sh = $('#sheet');
+  sh.onclick = sh.oninput = sh.onchange = null;
+  sh.innerHTML = html;
+  const ov = $('#overlay');
+  ov.classList.add('open');
+  ov.dataset.dismiss = dismissable ? '1' : '';
+  return sheetToken;
+}
+function closeSheet() { sheetToken++; $('#overlay').classList.remove('open'); }
+function askConfirm(msg, okLabel = 'Ja') {
+  return new Promise((resolve) => {
+    openSheet(`<h3>Bitte bestätigen</h3><p class="hint" style="font-size:15px">${esc(msg)}</p>
+      <div class="actions two"><button class="btn" data-y="0">Abbrechen</button><button class="btn danger" data-y="1">${esc(okLabel)}</button></div>`);
+    $('#sheet').onclick = (e) => {
+      const y = e.target.closest('[data-y]')?.dataset.y;
+      if (y === undefined) return;
+      if (y === '0') closeSheet();
+      resolve(y === '1');
+    };
+  });
+}
+$('#overlay').addEventListener('click', (e) => { if (e.target.id === 'overlay' && e.currentTarget.dataset.dismiss) closeSheet(); });
+
+function setView(v) {
+  state.view = v;
+  $$('.view').forEach((s) => s.classList.toggle('active', s.id === 'view-' + v));
+  $$('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.view === v));
+  document.body.classList.remove('cart-open');
+  if (v === 'history') (histMode === 'event' ? loadEvent() : loadHistory());
+  if (v === 'cash') loadCash();
+  if (v === 'products') { renderProductList(); loadIngredients().then(() => prodMode === 'ings' && renderIngList()); }
+  if (v === 'settings') loadSettings();
+}
+$('#tabs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) setView(b.dataset.view); });
+
+// ---------------- Kopfzeile ----------------
+async function loadHealth() {
+  state.health = await api.call('GET', 'api/health');
+  const h = state.health;
+  fmtMoney = new Intl.NumberFormat('de-DE', { style: 'currency', currency: h.currency || 'EUR' });
+  $('#shopName').textContent = h.shopName || 'Kasse';
+  document.title = (h.shopName || 'Kasse') + ' · Kasse';
+  const mb = $('#modeBadge');
+  mb.textContent = h.mode === 'live' ? 'SumUp live' : 'Demo';
+  mb.className = 'badge ' + (h.mode === 'live' ? 'live' : 'demo');
+  if (h.mode === 'app') { mb.textContent = 'App'; mb.className = 'badge live'; }
+  $('#demoBanner').hidden = h.mode === 'live' || h.mode === 'app' || isApp;
+  const rb = $('#readerBadge');
+  if (isApp) {
+    const x = appInfo();
+    rb.textContent = !x.loggedIn ? 'SumUp abgemeldet' : x.readerConnected ? 'Solo Lite' : 'Solo Lite ?';
+    rb.className = 'badge' + (x.loggedIn ? '' : ' off');
+  } else if (h.cardMode === 'switch') {
+    rb.textContent = h.switch ? 'Solo Lite' : 'App fehlt';
+    rb.className = 'badge' + (h.switch ? '' : ' off');
+  } else {
+    rb.textContent = h.readerId ? (h.readerName || 'Terminal') : 'Kein Terminal';
+    rb.className = 'badge' + (h.readerId ? '' : ' off');
+  }
+}
+
+// ---------------- Kasse ----------------
+async function loadProducts() { state.products = await api.call('GET', 'api/products'); renderCatalog(); }
+
+function renderCatalog() {
+  const active = state.products.filter((p) => p.active !== false);
+  const cats = ['Alle', ...new Set([...active.map((p) => p.category || 'Sonstiges'), ...(depTypes().length ? ['Pfand'] : [])])];
+  if (!cats.includes(state.cat)) state.cat = 'Alle';
+  $('#cats').innerHTML = cats.map((c) => `<button class="chip ${c === state.cat ? 'on' : ''}" data-cat="${esc(c)}">${esc(c)}</button>`).join('');
+  const shown = active.filter((p) => state.cat === 'Alle' || (p.category || 'Sonstiges') === state.cat);
+  const qtyOf = (id) => state.cart.find((l) => l.productId === id)?.qty || 0;
+  const retTiles = (state.cat === 'Alle' || state.cat === 'Pfand' ? depTypes().map((d) => {
+      const q = state.cart.find((l) => l.depositReturn === d.id)?.qty || 0;
+      return `<button class="tile ${q ? 'has-q' : ''}" data-ret="${esc(d.id)}" style="--c:var(--accent)">
+        ${q ? `<span class="q num">${q}</span>` : ''}
+        <span class="n">↩ ${esc(depositLabel(d).replace(/^Pfand/, 'Pfand zurück'))}</span><span class="p num">−${eur(d.amount)}</span></button>`;
+    }).join('') : '');
+  $('#grid').innerHTML = shown.map((p) => {
+    const q = qtyOf(p.id);
+    return `<button class="tile ${q ? 'has-q' : ''}" data-id="${p.id}" style="--c:${esc(p.color)}">
+      ${q ? `<span class="q num">${q}</span>` : ''}
+      <span class="n">${esc(p.name)}</span><span><span class="p num">${eur(p.price)}</span>${depOf(p.id) ? `<div class="dep num">+ ${eur(depOf(p.id).amount)} Pfand</div>` : ''}</span></button>`;
+  }).join('') + `<button class="tile custom" id="customAmount"><span class="n">+ Freier Betrag</span><span class="p">Betrag eintippen</span></button>` + retTiles;
+}
+$('#cats').addEventListener('click', (e) => { const b = e.target.closest('[data-cat]'); if (b) { state.cat = b.dataset.cat; renderCatalog(); } });
+$('#grid').addEventListener('click', (e) => {
+  if (e.target.closest('#customAmount')) return openCustomAmount();
+  const r = e.target.closest('.tile[data-ret]');
+  if (r) { addDepositReturn(r.dataset.ret); if (navigator.vibrate) navigator.vibrate(8); return; }
+  const t = e.target.closest('.tile[data-id]');
+  if (!t) return;
+  addToCart(state.products.find((p) => p.id === t.dataset.id));
+  if (navigator.vibrate) navigator.vibrate(8);
+});
+
+function addToCart(p, qty = 1) {
+  const line = state.cart.find((l) => l.productId === p.id);
+  if (line) line.qty += qty;
+  else state.cart.push({ key: p.id, productId: p.id, name: p.name, price: p.price, vat: p.vat, qty });
+  renderCart(); renderCatalog();
+}
+function addCustom(price, name, vat) {
+  state.cart.push({ key: 'c' + Date.now(), productId: null, name: name || 'Freier Betrag', price, vat, qty: 1 });
+  renderCart(); renderCatalog();
+}
+const cartTotal = () => state.cart.reduce((s, l) => s + lineUnit(l) * l.qty, 0);
+
+function renderCart() {
+  const lines = $('#lines');
+  if (!state.cart.length) lines.innerHTML = `<li class="empty">Tippe auf einen Artikel,<br>um ihn hinzuzufügen.</li>`;
+  else lines.innerHTML = state.cart.map((l) => {
+    const d = l.productId ? depOf(l.productId) : null;
+    return `
+    <li class="line ${l.depositReturn || l.depositDonate ? 'ret' : ''}" data-key="${esc(l.key)}">
+      <div><div class="nm">${esc(l.name)}</div><div class="sub num">${l.depositDonate ? `Becher zurück · ${eur(l.donation * l.qty)} gespendet` : l.depositReturn ? `${eur(-l.price)} je Stück` : `${eur(l.price)}${d ? ` + ${eur(d.amount)} Pfand` : ''}${noVat() ? '' : ` · ${l.vat} % MwSt`}`}</div></div>
+      <div class="amt num">${eur(lineUnit(l) * l.qty)}</div>
+      <div>${l.depositReturn ? `<button class="ghost don-t" data-don="${esc(l.key)}">♥ ${l.qty > 1 ? '1 Becher ' : ''}spenden</button>`
+        : l.depositDonate ? `<button class="ghost don-t" data-don="${esc(l.key)}">↩ ${l.qty > 1 ? '1 Becher ' : ''}doch auszahlen</button>` : ''}</div>
+      <div class="qty"><button data-d="-1" aria-label="weniger">−</button><span class="num">${l.qty}</span><button data-d="1" aria-label="mehr">+</button></div>
+    </li>`;
+  }).join('');
+  const total = cartTotal();
+  const count = state.cart.reduce((s, l) => s + l.qty, 0);
+  $('#total').textContent = eur(Math.abs(total));
+  const byVat = {};
+  state.cart.forEach((l) => {
+    byVat[l.vat] = (byVat[l.vat] || 0) + l.price * l.qty;
+    const d = l.productId && depOf(l.productId);
+    if (d) { const r = d.vat === 0 ? 0 : l.vat; byVat[r] = (byVat[r] || 0) + d.amount * l.qty; }
+  });
+  $('#vatNote').textContent = noVat() ? '' : Object.entries(byVat).sort((a, b) => b[0] - a[0])
+    .filter(([r]) => Number(r) > 0)
+    .map(([r, g]) => `inkl. ${r} % MwSt ${eur(g - Math.round(g / (1 + r / 100)))}`).join(' · ');
+  $('#payCash').disabled = !state.cart.length;
+  $('#payCash').textContent = total < 0 ? 'Bar auszahlen' : total === 0 ? 'Abschließen' : 'Bar';
+  $('#payCard').disabled = total <= 0;
+  $('#total').previousElementSibling.textContent = total < 0 ? 'Auszahlung' : 'Summe';
+  $('#cartBar').classList.toggle('hidden', !count);
+  $('#kNote').hidden = !state.cart.some((l) => l.productId && state.products.find((p) => p.id === l.productId)?.kitchen);
+  $('#cartCount').textContent = count;
+  $('#cartBarTotal').textContent = eur(total);
+}
+$('#lines').addEventListener('click', (e) => {
+  const dn = e.target.closest('[data-don]');
+  if (dn) return toggleDonate(dn.dataset.don);
+  const b = e.target.closest('button[data-d]');
+  if (!b) return;
+  const key = b.closest('.line').dataset.key;
+  const l = state.cart.find((x) => x.key === key);
+  l.qty += Number(b.dataset.d);
+  if (l.qty <= 0) state.cart = state.cart.filter((x) => x !== l);
+  renderCart(); renderCatalog();
+});
+$('#clearCart').onclick = () => { state.cart = []; renderCart(); renderCatalog(); };
+$('#cartBar').onclick = () => document.body.classList.add('cart-open');
+$('#closeCart').onclick = $('#scrim').onclick = () => document.body.classList.remove('cart-open');
+
+// Pfandrückgabe: wie ein Artikel – jeder Tipp bucht eine Rückgabe als Minusposition
+function addDepositReturn(id) {
+  const d = depTypes().find((x) => x.id === id);
+  if (!d) return;
+  const line = state.cart.find((l) => l.depositReturn === id);
+  if (line) line.qty += 1;
+  else state.cart.push({ key: 'r_' + id, depositReturn: id, productId: null, name: depositLabel(d, true), price: -d.amount, vat: d.vat, qty: 1 });
+  renderCart(); renderCatalog();
+}
+
+// Pfandspende ohne eigene Kachel: eine Pfandrückgabe im Bon wird per Tipp zur Spende (und zurück).
+// Spende = Becher zurück, Geld bleibt in der Kasse (Position mit 0 €)
+function toggleDonate(key) {
+  // Verschiebt genau EINEN Becher zwischen „Pfandrückgabe“ und „Pfandspende“
+  const l = state.cart.find((x) => x.key === key);
+  if (!l) return;
+  const id = l.depositReturn || l.depositDonate;
+  const d = depTypes().find((x) => x.id === id);
+  if (!d) return;
+  const toDonate = Boolean(l.depositReturn);
+  const targetKey = (toDonate ? 'd_' : 'r_') + id;
+  let target = state.cart.find((x) => x.key === targetKey);
+  l.qty -= 1;
+  if (l.qty <= 0) state.cart = state.cart.filter((x) => x !== l);
+  if (target) target.qty += 1;
+  else state.cart.push(toDonate
+    ? { key: targetKey, depositDonate: id, productId: null, name: 'Pfandspende', price: 0, vat: 0, donation: d.amount, qty: 1 }
+    : { key: targetKey, depositReturn: id, productId: null, name: depositLabel(d, true), price: -d.amount, vat: d.vat, qty: 1 });
+  renderCart(); renderCatalog();
+}
+const cupsIn = (k) => state.cart.filter((l) => l[k]).reduce((s, l) => s + l.qty, 0);
+
+// Auszahlen-Fenster bei Pfandrückgabe: Becher einzeln spenden (− / +), Rest wird ausgezahlt
+function openPayoutSheet() {
+  const total = cartTotal();
+  const onlyCups = state.cart.every((l) => l.depositReturn || l.depositDonate);
+  const nRet = cupsIn('depositReturn'), nDon = cupsIn('depositDonate');
+  const donated = state.cart.filter((l) => l.depositDonate).reduce((s, l) => s + l.donation * l.qty, 0);
+  const title = total < 0 ? 'Pfand auszahlen' : onlyCups ? 'Pfand spenden' : 'Bon abschließen';
+  openSheet(`<h3>${title}</h3>
+    ${total < 0 ? `<div class="hint">An den Gast auszahlen</div><div class="big num">${eur(-total)}</div>`
+      : onlyCups ? `<div class="hint">Alle Becher gespendet</div><div class="big num">${eur(donated)}</div>`
+      : `<p class="hint">Einkauf und Pfand gleichen sich genau aus.</p>`}
+    ${onlyCups && nRet + nDon > 0 ? `<div class="change" style="background:#f6dfe4;color:#9b2f48">
+        <span>♥ Davon spenden<br><span style="font-size:13px;font-weight:500">${nDon} von ${nRet + nDon} Becher${nDon ? ` · ${eur(donated)}` : ''}</span></span>
+        <span class="qty"><button data-x="don-">−</button><span class="num" style="min-width:28px;font-size:20px">${nDon}</span><button data-x="don+">+</button></span></div>` : ''}
+    <div class="actions two"><button class="btn" data-x="cancel">Abbrechen</button><button class="btn cash" data-x="ok">${total < 0 ? 'Ausgezahlt' : onlyCups ? 'Spende buchen' : 'Abschließen'}</button></div>`);
+  $('#sheet').onclick = async (e) => {
+    const x = e.target.closest('[data-x]')?.dataset.x;
+    if (x === 'cancel') return closeSheet();
+    if (x === 'don+' || x === 'don-') {
+      const from = state.cart.find((l) => (x === 'don+' ? l.depositReturn : l.depositDonate));
+      if (from) toggleDonate(from.key);
+      return openPayoutSheet();
+    }
+    if (x !== 'ok') return;
+    e.target.disabled = true;
+    try { const order = await api.call('POST', 'api/orders', { items: orderItems(), kitchenNote: kitchenNote(), method: 'cash' }); finishSale(); showDone(order); }
+    catch (err) { toast(err.message, true); e.target.disabled = false; }
+  };
+}
+
+// Freier Betrag (Cent-Eingabe wie am Terminal)
+function openCustomAmount() {
+  let cents = 0;
+  openSheet(`<h3>Freier Betrag</h3>
+    <div class="display num" id="kpDisp">${eur(0)}</div>
+    <div class="row"><input class="input" id="kpName" placeholder="Bezeichnung (optional)">
+      <select class="input vat-only" id="kpVat" style="max-width:110px"><option value="19">19 %</option><option value="7">7 %</option><option value="0">0 %</option></select></div>
+    <div class="keypad">${[1,2,3,4,5,6,7,8,9].map((n) => `<button data-k="${n}">${n}</button>`).join('')}
+      <button data-k="00">00</button><button data-k="0">0</button><button data-k="del">⌫</button></div>
+    <div class="actions two"><button class="btn" data-x="cancel">Abbrechen</button><button class="btn primary" data-x="ok">Hinzufügen</button></div>`);
+  const disp = $('#kpDisp');
+  $('#sheet').onclick = (e) => {
+    const k = e.target.closest('[data-k]')?.dataset.k;
+    const x = e.target.closest('[data-x]')?.dataset.x;
+    if (k) {
+      if (k === 'del') cents = Math.floor(cents / 10);
+      else if (String(cents).length < 8) cents = Number(String(cents) + k);
+      disp.textContent = eur(cents);
+    }
+    if (x === 'cancel') closeSheet();
+    if (x === 'ok') {
+      if (!cents) return toast('Bitte Betrag eingeben', true);
+      addCustom(cents, $('#kpName').value.trim(), Number($('#kpVat').value));
+      closeSheet();
+    }
+  };
+}
+
+const depTypes = () => state.settings.depositTypes || [];
+const noVat = () => Boolean(state.settings.noVat);
+const applyVatMode = () => document.body.classList.toggle('novat', noVat());
+const depOf = (productId) => {
+  const p = state.products.find((x) => x.id === productId);
+  return p?.depositId ? depTypes().find((d) => d.id === p.depositId) || null : null;
+};
+const lineUnit = (l) => l.price + (l.productId ? depOf(l.productId)?.amount || 0 : 0);
+const kitchenNote = () => ($('#kNote').hidden ? '' : $('#kNote').value.trim());
+const orderItems = () => state.cart.map((l) => l.productId ? { productId: l.productId, qty: l.qty }
+  : l.depositReturn ? { depositReturn: l.depositReturn, qty: l.qty }
+  : l.depositDonate ? { depositDonate: l.depositDonate, qty: l.qty }
+  : { name: l.name, price: l.price, vat: l.vat, qty: l.qty });
+function finishSale() { if (state.ingredients.length) setTimeout(loadIngredients, 300); $('#kNote').value = ''; state.cart = []; renderCart(); renderCatalog(); document.body.classList.remove('cart-open'); }
+
+// Barzahlung
+$('#payCash').onclick = async () => {
+  const total = cartTotal();
+  if (!state.cart.length) return;
+  try { state.cash = await api.call('GET', 'api/cash'); } catch {}
+  if (state.cash && !state.cash.session) return openDrawerSheet(() => $('#payCash').click(), 'Vor dem ersten Barverkauf bitte die Kasse öffnen.');
+  if (total <= 0) return openPayoutSheet();
+  const notes = [500, 1000, 2000, 5000, 10000, 20000].filter((n) => n > total).slice(0, 5);
+  openSheet(`<h3>Barzahlung</h3>
+    <div class="hint">Zu zahlen</div><div class="big num">${eur(total)}</div>
+    <label class="f"><span>Gegeben</span><input class="input num" id="given" inputmode="decimal" placeholder="${eur(total)}"></label>
+    <div class="quick"><button data-v="${total}">Passend</button>${notes.map((n) => `<button data-v="${n}">${eur(n)}</button>`).join('')}</div>
+    <div class="change"><span>Rückgeld</span><strong class="num" id="chg">${eur(0)}</strong></div>
+    <div class="actions two"><button class="btn" data-x="cancel">Abbrechen</button><button class="btn cash" data-x="ok">Kassieren</button></div>`);
+  const given = $('#given');
+  const upd = () => {
+    const g = given.value ? parseMoney(given.value) : total;
+    const c = g - total;
+    $('#chg').textContent = Number.isFinite(c) && c >= 0 ? eur(c) : '–';
+  };
+  given.oninput = upd;
+  $('#sheet').onclick = async (e) => {
+    const v = e.target.closest('[data-v]')?.dataset.v;
+    if (v) { given.value = (Number(v) / 100).toFixed(2).replace('.', ','); upd(); }
+    const x = e.target.closest('[data-x]')?.dataset.x;
+    if (x === 'cancel') closeSheet();
+    if (x === 'ok') {
+      const g = given.value ? parseMoney(given.value) : total;
+      if (!(g >= total)) return toast('Gegebener Betrag ist zu niedrig', true);
+      e.target.disabled = true;
+      try {
+        const order = await api.call('POST', 'api/orders', { items: orderItems(), kitchenNote: kitchenNote(), method: 'cash', cashGiven: g });
+        finishSale();
+        showDone(order);
+      } catch (err) { toast(err.message, true); e.target.disabled = false; }
+    }
+  };
+};
+
+// Kartenzahlung über SumUp Solo
+$('#payCard').onclick = async () => {
+  const total = cartTotal();
+  if (!total) return;
+  if (isApp) return payApp(total);
+  if (state.health?.cardMode === 'switch') return paySwitch(total);
+  if (!state.health?.readerId) { toast('Bitte zuerst ein Terminal koppeln', true); return setView('settings'); }
+  const token = openSheet(`<div class="center"><h3>Kartenzahlung</h3><div class="big num">${eur(total)}</div>
+    <div class="spinner"></div><p id="cardMsg" class="hint">Wird an „${esc(state.health.readerName || 'Terminal')}“ gesendet …</p>
+    <div class="actions"><button class="btn danger" id="cardCancel" disabled>Zahlung abbrechen</button></div></div>`, { dismissable: false });
+  let order;
+  try {
+    order = await api.call('POST', 'api/orders', { items: orderItems(), kitchenNote: kitchenNote(), method: 'card' });
+  } catch (err) {
+    return showFail(err.message, total);
+  }
+  if (token !== sheetToken) return;
+  $('#cardMsg').textContent = 'Bitte Karte oder Handy an das Terminal halten.';
+  const cancelBtn = $('#cardCancel');
+  cancelBtn.disabled = false;
+  let cancelling = false;
+  cancelBtn.onclick = async () => {
+    cancelling = true; cancelBtn.disabled = true; cancelBtn.textContent = 'Wird abgebrochen …';
+    try { order = await api.call('POST', `api/orders/${order.id}/cancel`); } catch (err) { toast(err.message, true); }
+  };
+  const started = Date.now();
+  while (order.status === 'pending') {
+    await sleep(1500);
+    if (token !== sheetToken) return;
+    try { order = await api.call('GET', `api/orders/${order.id}`); } catch {}
+    if (Date.now() - started > 90_000 && order.status === 'pending' && !cancelling)
+      $('#cardMsg').textContent = 'Noch kein Ergebnis vom Terminal. Du kannst warten oder abbrechen.';
+  }
+  if (token !== sheetToken) return;
+  if (order.status === 'paid') { finishSale(); showDone(order); }
+  else showFail(order.status === 'cancelled' ? 'Zahlung wurde abgebrochen.' : 'Zahlung wurde nicht durchgeführt. Bitte erneut versuchen oder bar kassieren.', total);
+};
+
+// ---------------- Solo Lite: Übergabe an die SumUp-App (Payment Switch) ----------------
+const isSimulated = () => api.demo || state.health?.mode !== 'live';
+function restoreCart(order) {
+  state.cart = order.items.filter((i) => i.kind !== 'deposit').map((i, n) => i.kind === 'depositReturn'
+    ? { key: 'r_' + i.depositId, depositReturn: i.depositId, productId: null, name: i.name, price: i.price, vat: i.vat, qty: i.qty }
+    : i.kind === 'depositDonate'
+    ? { key: 'd_' + i.depositId, depositDonate: i.depositId, productId: null, name: i.name, price: 0, vat: 0, donation: i.donation, qty: i.qty }
+    : { key: i.productId || 'c' + n + Date.now(), productId: i.productId, name: i.name, price: i.price, vat: i.vat, qty: i.qty });
+  renderCart(); renderCatalog();
+}
+async function paySwitch(total) {
+  openSheet(`<div class="center"><h3>Kartenzahlung</h3><div class="big num">${eur(total)}</div><div class="spinner"></div>
+    <p class="hint">SumUp-App wird geöffnet …</p></div>`, { dismissable: false });
+  let order;
+  try {
+    order = await api.call('POST', 'api/orders', { items: orderItems(), kitchenNote: kitchenNote(), method: 'card', returnUrl: location.origin + location.pathname });
+  } catch (err) { return showFail(err.message, total); }
+  lsSet(SWITCH_KEY, order.id);
+  if (isSimulated()) {
+    openSheet(`<div class="center"><h3>Demo: SumUp-App</h3><div class="big num">${eur(order.total)}</div>
+      <p class="hint">Im echten Betrieb öffnet sich jetzt die SumUp-App und der Kunde zahlt am Solo Lite.</p>
+      <div class="actions two"><button class="btn danger" data-s="failed">Abgelehnt</button><button class="btn primary" data-s="success">Bezahlt</button></div></div>`, { dismissable: false });
+    $('#sheet').onclick = (e) => {
+      const st = e.target.closest('[data-s]')?.dataset.s;
+      if (st) handleSwitchReturn(order.id, st, st === 'success' ? `DEMO${String(order.number).padStart(5, '0')}` : '');
+    };
+    return;
+  }
+  openSheet(`<div class="center"><h3>Weiter in der SumUp-App</h3><div class="big num">${eur(order.total)}</div><div class="spinner"></div>
+    <p class="hint">Falls sich die App nicht öffnet, tippe auf den Knopf.</p>
+    <div class="actions"><a class="btn card" href="${esc(order.switchUrl)}" style="text-decoration:none">SumUp-App öffnen</a>
+    <button class="btn" data-x="check">Ich bin zurück – Status prüfen</button></div></div>`, { dismissable: false });
+  $('#sheet').onclick = (e) => { if (e.target.closest('[data-x=check]')) checkSwitchPending(order.id); };
+  location.href = order.switchUrl;
+}
+// Android-App: SumUp-SDK auf dem Gerät, Solo Lite per Bluetooth
+async function payApp(total) {
+  if (total < 100) return toast('Kartenzahlung ist erst ab 1,00 € möglich', true);
+  const x = appInfo();
+  if (!x.loggedIn) { toast('Bitte zuerst bei SumUp anmelden', true); return setView('settings'); }
+  openSheet(`<div class="center"><h3>Kartenzahlung</h3><div class="big num">${eur(total)}</div><div class="spinner"></div>
+    <p class="hint">Bitte Karte oder Handy an das Solo Lite halten.</p></div>`, { dismissable: false });
+  let order;
+  try {
+    order = await api.call('POST', 'api/orders', { items: orderItems(), kitchenNote: kitchenNote(), method: 'card', via: 'app' });
+  } catch (err) { return showFail(err.message, total); }
+  lsSet(SWITCH_KEY, order.id);
+  const done = waitApp('pay');
+  AP.pay(JSON.stringify({ amount: order.total, currency: order.currency || 'EUR', title: `${state.health?.shopName || 'Kasse'} Bon ${order.number}`, foreignId: order.id }));
+  const r = await done;
+  const status = r.resultCode === 1 ? 'success' : r.resultCode === 15 || r.resultCode == null ? 'unknown' : 'failed';
+  openSheet(`<div class="center"><h3>Zahlung wird gespeichert …</h3><div class="spinner"></div></div>`, { dismissable: false });
+  try {
+    order = await api.call('POST', `api/orders/${order.id}/switch-result`, { status, txCode: r.txCode || '', message: r.message || '' });
+  } catch (err) { toast(err.message, true); }
+  if (order.status === 'failed' && r.message) { lsDel(SWITCH_KEY); restoreCart(order); return showFail(r.message, order.total); }
+  finishSwitch(order);
+}
+
+async function handleSwitchReturn(id, status, txCode) {
+  openSheet(`<div class="center"><h3>Zahlung wird geprüft …</h3><div class="spinner"></div></div>`, { dismissable: false });
+  let order;
+  try { order = await api.call('POST', `api/orders/${id}/switch-result`, { status, txCode }); }
+  catch (err) { lsDel(SWITCH_KEY); return toast(err.message, true), closeSheet(); }
+  for (let i = 0; i < 10 && order.status === 'pending'; i++) {
+    await sleep(2000);
+    try { order = await api.call('POST', `api/orders/${id}/refresh`); } catch {}
+  }
+  finishSwitch(order);
+}
+function finishSwitch(order) {
+  if (order.status === 'pending') return showSwitchPending(order);
+  lsDel(SWITCH_KEY);
+  if (order.status === 'paid') { finishSale(); showDone(order); }
+  else { restoreCart(order); showFail('Die Zahlung wurde in der SumUp-App nicht abgeschlossen.', order.total); }
+}
+async function checkSwitchPending(id) {
+  let order;
+  try { order = await api.call('POST', `api/orders/${id}/refresh`); } catch (err) { return toast(err.message, true); }
+  finishSwitch(order);
+}
+function showSwitchPending(order) {
+  openSheet(`<div class="center"><div class="icon-x" style="background:var(--warn)">?</div><h3>Zahlung offen</h3><div class="big num">${eur(order.total)}</div>
+    <p class="hint">Bon ${order.number}: Die SumUp-App hat kein Ergebnis gemeldet. Bitte in der SumUp-App unter „Transaktionen“ nachsehen.</p>
+    <div class="actions two"><button class="btn danger" data-r="0">Nicht bezahlt</button><button class="btn primary" data-r="1">Wurde bezahlt</button></div>
+    <div class="actions"><button class="btn" data-r="check">Erneut prüfen</button></div></div>`, { dismissable: false });
+  $('#sheet').onclick = async (e) => {
+    const r = e.target.closest('[data-r]')?.dataset.r;
+    if (!r) return;
+    if (r === 'check') return checkSwitchPending(order.id);
+    try { finishSwitch(await api.call('POST', `api/orders/${order.id}/resolve`, { paid: r === '1' })); }
+    catch (err) { toast(err.message, true); }
+  };
+}
+// Rücksprung aus der SumUp-App erkennen (neuer Seitenaufruf mit smp-status) oder offene Übergabe fortsetzen
+async function resumeSwitch() {
+  const q = new URLSearchParams(location.search);
+  if (q.has('sumup-return') || q.has('smp-status')) {
+    const id = q.get('foreign-tx-id') || lsGet(SWITCH_KEY);
+    history.replaceState(null, '', location.pathname);
+    if (id) return handleSwitchReturn(id, q.get('smp-status') || 'unknown', q.get('smp-tx-code') || '');
+  }
+  const pending = lsGet(SWITCH_KEY);
+  if (pending) {
+    try {
+      const o = await api.call('GET', `api/orders/${pending}`);
+      if (o.status === 'pending') showSwitchPending(o); else lsDel(SWITCH_KEY);
+    } catch { lsDel(SWITCH_KEY); }
+  }
+}
+document.addEventListener('visibilitychange', () => {
+  const id = lsGet(SWITCH_KEY);
+  if (document.visibilityState === 'visible' && id && !isSimulated()) setTimeout(() => lsGet(SWITCH_KEY) === id && checkSwitchPending(id), 1500);
+});
+
+function showDone(order) {
+  const donated = order.items.reduce((s, i) => s + (i.kind === 'depositDonate' ? (i.donation || 0) * i.qty : 0), 0);
+  const onlyDonation = donated && order.total === 0 && order.items.every((i) => i.kind === 'depositDonate');
+  openSheet(`<div class="center"><div class="icon-ok">${onlyDonation ? '♥' : '✓'}</div><h3>${onlyDonation ? 'Danke für die Spende!' : order.total < 0 ? 'Pfand ausgezahlt' : order.total === 0 ? 'Bon abgeschlossen' : order.method === 'card' ? 'Karte bezahlt' : 'Bar bezahlt'}</h3>
+    <div class="big num">${eur(onlyDonation ? donated : Math.abs(order.total))}</div>
+    ${donated && !onlyDonation ? `<div class="change"><span>Pfandspende ♥</span><strong class="num">${eur(donated)}</strong></div>` : ''}
+    ${order.kitchen ? `<div class="pickup">Abholnummer<b class="num">${order.number}</b>Bestellung ist an die Bar gegangen</div>` : ''}
+    ${order.cash?.change && order.total > 0 ? `<div class="change"><span>Rückgeld</span><strong class="num">${eur(order.cash.change)}</strong></div>` : ''}
+    <div class="actions two"><button class="btn" data-x="receipt">Beleg</button><button class="btn primary" data-x="new">Neuer Verkauf</button></div></div>`);
+  $('#sheet').onclick = (e) => {
+    const x = e.target.closest('[data-x]')?.dataset.x;
+    if (x === 'new') closeSheet();
+    if (x === 'receipt') showOrder(order);
+  };
+}
+function showFail(msg, total) {
+  openSheet(`<div class="center"><div class="icon-x">!</div><h3>Nicht bezahlt</h3><div class="big num">${eur(total)}</div>
+    <p class="hint">${esc(msg)}</p><p class="hint">Der Bon bleibt erhalten.</p>
+    <div class="actions two"><button class="btn" data-x="close">Schließen</button><button class="btn card" data-x="retry">Nochmal</button></div></div>`);
+  $('#sheet').onclick = (e) => {
+    const x = e.target.closest('[data-x]')?.dataset.x;
+    if (x === 'close') closeSheet();
+    if (x === 'retry') { closeSheet(); $('#payCard').click(); }
+  };
+}
+
+function printNow() {
+  if (isApp && AP.print) return AP.print();
+  try { window.print(); } catch {}
+}
+
+// ---------------- Beleg ----------------
+function receiptHtml(o) {
+  const s = state.settings;
+  const dt = new Date(o.paidAt || o.createdAt).toLocaleString('de-DE');
+  return `<div class="receipt num">
+    <div class="c"><b>${esc(s.shopName || state.health?.shopName || 'Kasse')}</b></div>
+    <div class="c">${dt}</div><div class="c">Bon-Nr. ${o.number}</div><hr>
+    ${o.items.map((i) => `<div class="r"><span>${i.qty} × ${esc(i.name)}</span><span>${eur(i.qty * i.price)}</span></div>
+      ${i.qty > 1 ? `<div style="color:#777;font-size:12px">&nbsp;&nbsp;à ${eur(i.price)}</div>` : ''}`).join('')}
+    <hr><div class="r tot"><span>${o.total < 0 ? 'AUSZAHLUNG' : 'SUMME'}</span><span>${eur(Math.abs(o.total))}</span></div>
+    ${o.items.some((i) => i.kind === 'depositDonate') ? `<div class="c" style="margin-top:6px">Danke! Sie haben ${eur(o.items.reduce((s, i) => s + (i.kind === 'depositDonate' ? (i.donation || 0) * i.qty : 0), 0))} Pfand gespendet.</div>` : ''}<hr>
+    ${(o.vat || []).every((v) => v.rate === 0)
+      ? `<div style="font-size:12px">${esc(s.vatNote || 'Ohne Umsatzsteuer.')}</div>`
+      : (o.vat || []).map((v) => `<div class="r"><span>MwSt ${v.rate} %</span><span>Netto ${eur(v.net)} · MwSt ${eur(v.tax)}</span></div>`).join('')}
+    <hr>
+    ${o.method === 'cash' && o.total <= 0
+      ? `<div class="r"><span>Bar ausgezahlt</span><span>${eur(-o.total)}</span></div>`
+      : o.method === 'cash'
+      ? `<div class="r"><span>Bar gegeben</span><span>${eur(o.cash?.given)}</span></div><div class="r"><span>Rückgeld</span><span>${eur(o.cash?.change)}</span></div>`
+      : `<div class="r"><span>Kartenzahlung (SumUp)</span><span>${eur(o.total)}</span></div>
+         ${o.sumup?.transactionCode ? `<div class="r"><span>Transaktion</span><span>${esc(o.sumup.transactionCode)}</span></div>` : ''}`}
+    ${o.status !== 'paid' ? `<div class="c" style="margin-top:8px"><b>*** ${STATUS[o.status].toUpperCase()} ***</b></div>` : ''}
+    ${s.receiptFooter ? `<hr><div class="c">${esc(s.receiptFooter).replace(/\n/g, '<br>')}</div>` : ''}
+  </div>`;
+}
+async function showOrder(o) {
+  if (!state.settings.shopName) { try { state.settings = await api.call('GET', 'api/settings'); } catch {} }
+  const actions = [`<button class="btn" data-x="print">Drucken</button>`];
+  if (o.method === 'cash' && o.status === 'paid') actions.push(`<button class="btn danger" data-x="void">Stornieren</button>`);
+  if (o.status === 'pending' && o.sumup?.mode === 'switch') actions.push(`<button class="btn" data-x="resolve">Klären</button>`);
+  if (o.status === 'pending') actions.push(`<button class="btn" data-x="refresh">Status prüfen</button>`, `<button class="btn danger" data-x="cancel">Abbrechen</button>`);
+  actions.push(`<button class="btn primary" data-x="close">Schließen</button>`);
+  openSheet(`<div class="row between" style="margin-bottom:12px"><h3>Bon ${o.number}</h3><span class="st ${o.status}">${STATUS[o.status]}</span></div>
+    ${receiptHtml(o)}
+    ${o.sumup?.mode === 'switch' && o.status === 'paid' && o.sumup.verified === false ? `<p class="hint">Über die SumUp-App bezahlt${o.sumup.manual ? ' (manuell bestätigt)' : ''} – nicht bei SumUp gegengeprüft.</p>` : ''}
+    ${o.method === 'card' && o.status === 'paid' ? `<p class="hint">Erstattungen von Kartenzahlungen bitte in der SumUp-App oder im SumUp-Dashboard vornehmen.</p>` : ''}
+    <div class="actions ${actions.length === 2 ? 'two' : ''}">${actions.join('')}</div>`);
+  $('#sheet').onclick = async (e) => {
+    const x = e.target.closest('[data-x]')?.dataset.x;
+    if (!x) return;
+    if (x === 'close') { closeSheet(); if (state.view === 'history') loadHistory(); }
+    if (x === 'print') { $('#printArea').innerHTML = receiptHtml(o); printNow(); }
+    try {
+      if (x === 'void') { if (!(await askConfirm(`Bon ${o.number} wirklich stornieren?`, 'Stornieren'))) return; showOrder(await api.call('POST', `api/orders/${o.id}/void`)); loadHistory(); }
+      if (x === 'resolve') return showSwitchPending(o);
+      if (x === 'refresh') showOrder(await api.call('POST', `api/orders/${o.id}/refresh`));
+      if (x === 'cancel') showOrder(await api.call('POST', `api/orders/${o.id}/cancel`));
+    } catch (err) { toast(err.message, true); }
+  };
+}
+
+// ---------------- Kassenstand ----------------
+const DENOMS = [50000, 20000, 10000, 5000, 2000, 1000, 500, 200, 100, 50, 20, 10, 5, 2, 1];
+const denomLabel = (c) => (c >= 100 ? `${c / 100} €` : `${c} ct`);
+const fmtDiff = (d) => (d > 0 ? '+' : d < 0 ? '−' : '±') + eur(Math.abs(d)).replace('-', '');
+const dateTime = (iso) => new Date(iso).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+const moneyStr = (c) => (c / 100).toFixed(2).replace('.', ',');
+
+async function loadCash() {
+  try { state.cash = await api.call('GET', 'api/cash'); } catch (err) { return toast(err.message, true); }
+  renderCash();
+}
+function renderCash() {
+  const { session: c, history, suggestedOpening } = state.cash;
+  const hist = `<h2 class="sec">Abschlüsse</h2><ul class="list" id="cashHist">${history.length ? history.map((h) => `
+      <li class="click" data-id="${h.id}"><div class="grow"><div class="t">Abschluss ${h.number}</div>
+      <div class="s">${dateTime(h.openedAt)} – ${dateTime(h.closedAt)}</div></div>
+      <span class="st ${h.difference === 0 ? 'paid' : h.difference < 0 ? 'failed' : 'pending'}">${fmtDiff(h.difference)}</span>
+      <strong class="num">${eur(h.counted)}</strong></li>`).join('') : `<li><span class="hint">Noch keine Abschlüsse.</span></li>`}</ul>`;
+
+  if (!c) {
+    $('#cashWrap').innerHTML = `<div class="panel soll" style="margin-top:4px">
+      <div class="k">Kasse ist geschlossen</div>
+      <p class="hint">Zähle das Wechselgeld in der Schublade und öffne die Kasse mit diesem Anfangsbestand.</p>
+      <label class="f"><span>Anfangsbestand</span><input class="input num" id="openAmt" inputmode="decimal" value="${moneyStr(suggestedOpening)}"></label>
+      <button class="btn primary" id="openBtn" style="width:100%">Kasse öffnen</button></div>${hist}`;
+    $('#openBtn').onclick = () => openDrawer(parseMoney($('#openAmt').value));
+  } else {
+    const moves = [
+      { t: 'Anfangsbestand', at: c.openedAt, a: c.opening, cls: '' },
+      ...c.moves.map((m) => ({ t: (m.type === 'in' ? 'Einlage' : 'Entnahme') + (m.note ? ` · ${m.note}` : ''), at: m.createdAt, a: m.type === 'in' ? m.amount : -m.amount, cls: m.type === 'in' ? 'amt-in' : 'amt-out' })),
+    ].reverse();
+    $('#cashWrap').innerHTML = `<div class="drawer" style="margin-top:4px">
+      <div class="panel soll"><div class="k">Soll-Bestand in der Kasse</div><div class="v num">${eur(c.expected)}</div>
+        <div class="brk num">
+          <div><span>Anfangsbestand</span><span>${eur(c.opening)}</span></div>
+          <div><span>Barverkäufe (${c.salesCount})</span><span>+ ${eur(c.sales)}</span></div>
+          <div><span>Einlagen</span><span>+ ${eur(c.ins)}</span></div>
+          <div><span>Entnahmen</span><span>− ${eur(c.outs)}</span></div>
+          <div class="tot"><span>Soll</span><span>${eur(c.expected)}</span></div>
+        </div>
+        <div class="acts"><button class="btn sm" data-c="in">+ Einlage</button><button class="btn sm" data-c="out">− Entnahme</button>
+          <button class="btn primary full" data-c="close">Kasse zählen & abschließen</button></div>
+        <p class="hint" style="margin-bottom:0">Geöffnet ${dateTime(c.openedAt)}${c.voided ? ` · ${c.voided} Storno(s) berücksichtigt` : ''}. Kartenzahlungen zählen nicht zum Bargeld.</p>
+      </div>
+      <div><h2 class="sec" style="margin-top:0">Bewegungen</h2><ul class="list">${moves.map((m) => `
+        <li><div class="grow"><div class="t">${esc(m.t)}</div><div class="s">${timeOf(m.at)}</div></div><strong class="num ${m.cls}">${m.a < 0 ? '− ' + eur(-m.a) : eur(m.a)}</strong></li>`).join('')}</ul></div>
+    </div>${hist}`;
+    $('#cashWrap .acts').onclick = (e) => {
+      const a = e.target.closest('[data-c]')?.dataset.c;
+      if (a === 'in' || a === 'out') moveSheet(a);
+      if (a === 'close') closeDrawerSheet();
+    };
+  }
+  $('#cashHist').onclick = (e) => {
+    const li = e.target.closest('li[data-id]');
+    if (li) showClosing(state.cash.history.find((h) => h.id === li.dataset.id));
+  };
+}
+async function openDrawer(amount, after) {
+  if (!Number.isFinite(amount) || amount < 0) return toast('Bitte gültigen Betrag eingeben', true);
+  try {
+    await api.call('POST', 'api/cash/open', { amount });
+    state.cash = await api.call('GET', 'api/cash');
+    toast(`Kasse geöffnet mit ${eur(amount)}`);
+    if (state.view === 'cash') renderCash();
+    if (after) { closeSheet(); after(); }
+  } catch (err) { toast(err.message, true); }
+}
+function openDrawerSheet(after, msg) {
+  openSheet(`<h3>Kasse öffnen</h3><p class="hint">${esc(msg)}</p>
+    <label class="f"><span>Anfangsbestand (Wechselgeld)</span><input class="input num" id="sheetOpenAmt" inputmode="decimal" value="${moneyStr(state.cash?.suggestedOpening || 0)}"></label>
+    <div class="actions two"><button class="btn" data-x="cancel">Abbrechen</button><button class="btn primary" data-x="ok">Öffnen</button></div>`);
+  $('#sheet').onclick = (e) => {
+    const x = e.target.closest('[data-x]')?.dataset.x;
+    if (x === 'cancel') closeSheet();
+    if (x === 'ok') openDrawer(parseMoney($('#sheetOpenAmt').value), after);
+  };
+}
+function moveSheet(type) {
+  const isIn = type === 'in';
+  openSheet(`<h3>${isIn ? 'Einlage' : 'Entnahme'}</h3>
+    <p class="hint">${isIn ? 'Geld, das zusätzlich in die Kasse gelegt wird (z. B. Wechselgeld von der Bank).' : 'Geld, das aus der Kasse genommen wird (z. B. Bankeinzahlung, Einkauf, Trinkgeld-Auszahlung).'}</p>
+    <label class="f"><span>Betrag</span><input class="input num" id="mvAmt" inputmode="decimal" placeholder="0,00"></label>
+    <label class="f"><span>Grund</span><input class="input" id="mvNote" placeholder="${isIn ? 'z. B. Wechselgeld' : 'z. B. Bankeinzahlung'}"></label>
+    <div class="actions two"><button class="btn" data-x="cancel">Abbrechen</button><button class="btn ${isIn ? 'primary' : 'danger'}" data-x="ok">${isIn ? 'Einlegen' : 'Entnehmen'}</button></div>`);
+  setTimeout(() => $('#mvAmt')?.focus(), 50);
+  $('#sheet').onclick = async (e) => {
+    const x = e.target.closest('[data-x]')?.dataset.x;
+    if (x === 'cancel') return closeSheet();
+    if (x !== 'ok') return;
+    const amount = parseMoney($('#mvAmt').value);
+    if (!(amount > 0)) return toast('Bitte Betrag eingeben', true);
+    try {
+      await api.call('POST', 'api/cash/move', { type, amount, note: $('#mvNote').value.trim() });
+      closeSheet(); toast(isIn ? 'Einlage gebucht' : 'Entnahme gebucht'); loadCash();
+    } catch (err) { toast(err.message, true); }
+  };
+}
+function closeDrawerSheet() {
+  const c = state.cash.session;
+  let mode = 'count';
+  const counts = {};
+  openSheet(`<h3>Kasse zählen</h3><p class="hint">Soll laut Kasse: <b class="num">${eur(c.expected)}</b></p>
+    <div class="seg"><button class="on" data-m="count">Stückelung zählen</button><button data-m="sum">Betrag eingeben</button></div>
+    <div id="countBox"><div class="denoms">${DENOMS.map((d) => `<label class="denom"><span>${denomLabel(d)}</span>
+      <input class="input num" type="number" min="0" inputmode="numeric" data-d="${d}" placeholder="0"><span class="sum num" data-s="${d}"></span></label>`).join('')}</div></div>
+    <div id="sumBox" hidden><label class="f"><span>Gezählter Betrag</span><input class="input num" id="cntSum" inputmode="decimal" placeholder="0,00"></label></div>
+    <div class="diff" id="diffBox"><span>Ist <span class="num" id="istVal">${eur(0)}</span></span><strong class="num" id="diffVal"></strong></div>
+    <label class="f"><span>Bleibt als Wechselgeld in der Kasse</span><input class="input num" id="nextOpen" inputmode="decimal" placeholder="alles"></label>
+    <label class="f"><span>Notiz (optional)</span><input class="input" id="closeNote" placeholder="z. B. Differenz erklärt durch …"></label>
+    <div class="actions two"><button class="btn" data-x="cancel">Abbrechen</button><button class="btn primary" data-x="ok">Abschließen</button></div>`, { dismissable: false });
+  const counted = () => mode === 'count'
+    ? Object.entries(counts).reduce((s, [d, n]) => s + Number(d) * n, 0)
+    : (parseMoney($('#cntSum').value) || 0);
+  const upd = () => {
+    const ist = counted(), d = ist - c.expected;
+    $('#istVal').textContent = eur(ist);
+    $('#diffVal').textContent = d === 0 ? 'stimmt' : `${fmtDiff(d)} ${d < 0 ? 'Fehlbetrag' : 'Überschuss'}`;
+    $('#diffBox').className = 'diff ' + (d === 0 ? 'ok' : d < 0 ? 'minus' : 'plus');
+  };
+  $('#sheet').oninput = (e) => {
+    const d = e.target.dataset.d;
+    if (d) { counts[d] = Math.max(0, Math.floor(Number(e.target.value) || 0)); $(`[data-s="${d}"]`).textContent = counts[d] ? eur(counts[d] * d) : ''; }
+    upd();
+  };
+  $('#sheet').onclick = async (e) => {
+    const m = e.target.closest('[data-m]')?.dataset.m;
+    if (m) {
+      mode = m;
+      $$('.seg button').forEach((b) => b.classList.toggle('on', b.dataset.m === m));
+      $('#countBox').hidden = m !== 'count'; $('#sumBox').hidden = m !== 'sum';
+      return upd();
+    }
+    const x = e.target.closest('[data-x]')?.dataset.x;
+    if (x === 'cancel') return closeSheet();
+    if (x !== 'ok') return;
+    const ist = counted();
+    if (mode === 'sum' && !Number.isFinite(parseMoney($('#cntSum').value))) return toast('Bitte gezählten Betrag eingeben', true);
+    const nextRaw = $('#nextOpen').value.trim();
+    const nextOpening = nextRaw ? parseMoney(nextRaw) : null;
+    if (nextRaw && !(nextOpening >= 0)) return toast('Wechselgeld-Betrag ungültig', true);
+    try {
+      const done = await api.call('POST', 'api/cash/close', {
+        counted: ist, nextOpening, note: $('#closeNote').value.trim(),
+        denominations: mode === 'count' ? counts : null,
+      });
+      await loadCash();
+      showClosing(done);
+    } catch (err) { toast(err.message, true); }
+  };
+  upd();
+}
+function closingHtml(h) {
+  const den = h.denominations && Object.keys(h.denominations).length
+    ? `<hr>${DENOMS.filter((d) => h.denominations[d]).map((d) => `<div class="r"><span>${h.denominations[d]} × ${denomLabel(d)}</span><span>${eur(h.denominations[d] * d)}</span></div>`).join('')}` : '';
+  const removed = h.counted - (h.nextOpening ?? h.counted);
+  return `<div class="receipt num">
+    <div class="c"><b>${esc(state.settings.shopName || state.health?.shopName || 'Kasse')}</b></div>
+    <div class="c"><b>KASSENABSCHLUSS Nr. ${h.number}</b></div>
+    <div class="c">${new Date(h.openedAt).toLocaleString('de-DE')}<br>bis ${new Date(h.closedAt).toLocaleString('de-DE')}</div><hr>
+    <div class="r"><span>Anfangsbestand</span><span>${eur(h.opening)}</span></div>
+    <div class="r"><span>Barverkäufe (${h.salesCount})</span><span>${eur(h.sales)}</span></div>
+    <div class="r"><span>Einlagen</span><span>${eur(h.ins)}</span></div>
+    <div class="r"><span>Entnahmen</span><span>-${eur(h.outs)}</span></div>
+    ${h.moves.map((m) => `<div class="r" style="color:#777;font-size:12px"><span>&nbsp;&nbsp;${m.type === 'in' ? 'Einlage' : 'Entnahme'} ${esc(m.note)}</span><span>${m.type === 'out' ? '-' : ''}${eur(m.amount)}</span></div>`).join('')}
+    <hr><div class="r tot"><span>SOLL</span><span>${eur(h.expected)}</span></div>
+    <div class="r tot"><span>IST (gezählt)</span><span>${eur(h.counted)}</span></div>
+    <div class="r tot"><span>DIFFERENZ</span><span>${fmtDiff(h.difference)}</span></div>${den}
+    <hr><div class="r"><span>Wechselgeld verbleibt</span><span>${eur(h.nextOpening ?? h.counted)}</span></div>
+    <div class="r"><span>Abgeschöpft</span><span>${eur(removed)}</span></div>
+    ${h.note ? `<hr><div>Notiz: ${esc(h.note)}</div>` : ''}
+  </div>`;
+}
+function showClosing(h) {
+  openSheet(`<div class="row between" style="margin-bottom:12px"><h3>Abschluss ${h.number}</h3>
+    <span class="st ${h.difference === 0 ? 'paid' : h.difference < 0 ? 'failed' : 'pending'}">${h.difference === 0 ? 'stimmt' : fmtDiff(h.difference)}</span></div>
+    ${closingHtml(h)}
+    <div class="actions two"><button class="btn" data-x="print">Drucken</button><button class="btn primary" data-x="close">Schließen</button></div>`);
+  $('#sheet').onclick = (e) => {
+    const x = e.target.closest('[data-x]')?.dataset.x;
+    if (x === 'close') closeSheet();
+    if (x === 'print') { $('#printArea').innerHTML = closingHtml(h); printNow(); }
+  };
+}
+
+// ---------------- Umsatz ----------------
+$('#histDate').value = today();
+$('#histDate').onchange = () => loadHistory();
+let histOrders = [];
+async function loadHistory() {
+  const d = $('#histDate').value || today();
+  const [rep, orders] = await Promise.all([
+    api.call('GET', `api/report?date=${d}`),
+    api.call('GET', `api/orders?date=${d}`),
+  ]);
+  histOrders = orders;
+  renderHours(rep.hours || []);
+  renderCups(rep.cups, d);
+  renderUsageDay(rep.usage);
+  $('#stats').innerHTML = [
+    ['Umsatz', eur(rep.total)], ['Verkäufe', rep.count], ['Bar', `${eur(rep.cash)}`], ['Karte', `${eur(rep.card)}`], ['Ø Bon', eur(rep.average)],
+  ].map(([k, v]) => `<div class="stat"><div class="k">${k}</div><div class="v num">${v}</div></div>`).join('');
+  $('#vatTable').innerHTML = (noVat() && rep.vat.every((v) => v.rate === 0)
+    ? `<tr><td colspan="4" style="text-align:left">Ohne Mehrwertsteuer · Umsatz ${eur(rep.total)}</td></tr>`
+    : `<tr><th>MwSt-Satz</th><th>Brutto</th><th>Netto</th><th>MwSt</th></tr>` +
+    (rep.vat.length ? rep.vat.map((v) => `<tr><td>${v.rate} %</td><td>${eur(v.gross)}</td><td>${eur(v.net)}</td><td>${eur(v.tax)}</td></tr>`).join('')
+      : `<tr><td colspan="4" style="text-align:center;color:var(--muted)">Noch keine Umsätze</td></tr>`)) +
+    (rep.depositIn || rep.depositOut || rep.depositDonated ? `<tr><td colspan="4" style="text-align:left;font-size:13px;padding-top:10px">Pfand: ${eur(rep.depositIn)} eingenommen · ${eur(rep.depositOut)} erstattet${rep.depositDonated ? ` · <b>${eur(rep.depositDonated)} gespendet</b> (${rep.donatedCups} Becher)` : ''}</td></tr>` : '') +
+    (rep.failed || rep.voided ? `<tr><td colspan="4" style="text-align:left;color:var(--muted);font-size:12px;padding-top:10px">${rep.failed} abgebrochen/fehlgeschlagen · ${rep.voided} storniert</td></tr>` : '');
+  $('#orderList').innerHTML = orders.length ? orders.map((o) => `
+    <li class="click" data-id="${o.id}">
+      <div class="grow"><div class="t">Bon ${o.number} · ${o.items.reduce((s, i) => s + i.qty, 0)} Artikel</div>
+      <div class="s">${timeOf(o.createdAt)} · ${o.method === 'card' ? 'Karte' : 'Bar'}</div></div>
+      <span class="st ${o.status}">${STATUS[o.status]}</span><strong class="num">${eur(o.total)}</strong>
+    </li>`).join('') : `<li><span class="hint">Keine Verkäufe an diesem Tag.</span></li>`;
+}
+// ---------------- Event-Bericht (mehrere Tage) ----------------
+let histMode = 'day';
+let evData = null;
+const shiftDay = (d, n) => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+const dayLabel = (d) => new Date(d + 'T12:00:00').toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' });
+$('#histSeg').onclick = (e) => {
+  const m = e.target.closest('[data-m]')?.dataset.m;
+  if (!m) return;
+  histMode = m;
+  $$('#histSeg button').forEach((b) => b.classList.toggle('on', b.dataset.m === m));
+  $('#eventView').hidden = m !== 'event';
+  $('#dayView').hidden = m !== 'day';
+  if (m === 'event') {
+    if (!$('#evTo').value) $('#evTo').value = today();
+    if (!$('#evFrom').value) $('#evFrom').value = shiftDay($('#evTo').value, -2);
+    loadEvent();
+  } else loadHistory();
+};
+$('#evFrom').onchange = $('#evTo').onchange = () => loadEvent();
+async function loadEvent() {
+  try { evData = await api.call('GET', `api/report/event?from=${$('#evFrom').value}&to=${$('#evTo').value}`); }
+  catch (err) { return toast(err.message, true); }
+  $('#evBody').innerHTML = eventHtml(evData);
+  const upd = () => {
+    state.shopDays = Math.max(1, Number($('#shopDays').value) || 1);
+    state.shopBuf = Math.max(0, Number($('#shopBuf').value) || 0);
+    $('#shopList').innerHTML = shoppingHtml(shoppingList(evData.usage, state.shopDays, state.shopBuf));
+  };
+  $('#shopDays').oninput = $('#shopBuf').oninput = upd;
+  $('#shopPrint').onclick = () => {
+    const list = shoppingList(evData.usage, state.shopDays || 1, state.shopBuf ?? 15).filter((x) => x.missing > 0);
+    $('#printArea').innerHTML = `<div class="receipt num"><div class="c"><b>${esc(state.settings.shopName || 'Kasse')}</b></div>
+      <div class="c"><b>EINKAUFSLISTE</b></div><div class="c">für ${state.shopDays || 1} Tag(e), Puffer ${state.shopBuf ?? 15} %</div><hr>
+      ${list.length ? list.map((x) => `<div class="r"><span>☐ ${esc(x.name)}</span><span>${x.packSize ? `${x.packsBuy} ${esc(x.packLabel || 'Gebinde')}` : amountTxt(Math.ceil(x.missing), x.unit)}</span></div>`).join('') : '<div class="c">Alles vorhanden</div>'}
+      <hr><div class="c">Basis: ${dayLabel(evData.from)} – ${dayLabel(evData.to)}</div></div>`;
+    printNow();
+  };
+}
+function eventHtml(r) {
+  const maxDay = Math.max(1, ...r.days.map((d) => d.total));
+  const showVat = !(noVat() && r.vat.every((v) => v.rate === 0));
+  return `
+    <h2 class="sec">${dayLabel(r.from)} – ${dayLabel(r.to)}</h2>
+    <div class="stats">${[
+      ['Umsatz', eur(r.total)], ['Verkäufe', r.count], ['Bar', eur(r.cash)], ['Karte', eur(r.card)], ['Ø Bon', eur(r.average)],
+    ].map(([k, v]) => `<div class="stat"><div class="k">${k}</div><div class="v num">${v}</div></div>`).join('')}</div>
+
+    <h2 class="sec">Je Tag</h2>
+    <div class="panel"><table class="htable num" style="margin-top:0">
+      <tr><th>Tag</th><th>Verkäufe</th><th class="opt">Bar</th><th class="opt">Karte</th><th>Umsatz</th></tr>
+      ${r.days.map((d) => `<tr><td>${dayLabel(d.date)}${d.peak && d.total > 0 ? `<div class="hint" style="font-size:12px">stärkste Stunde ${String(d.peak.hour).padStart(2, '0')} Uhr</div>` : ''}
+        <div style="height:6px;border-radius:3px;background:var(--accent);margin-top:4px;width:${Math.max(0, d.total) / maxDay * 100}%"></div></td>
+        <td>${d.count}</td><td class="opt">${eur(d.cash)}</td><td class="opt">${eur(d.card)}</td><td><b>${eur(d.total)}</b></td></tr>`).join('')}
+      <tr><td><b>Gesamt</b></td><td><b>${r.count}</b></td><td class="opt"><b>${eur(r.cash)}</b></td><td class="opt"><b>${eur(r.card)}</b></td><td><b>${eur(r.total)}</b></td></tr>
+    </table></div>
+
+    <h2 class="sec">Becher & Pfand</h2>
+    <div class="panel"><div class="brk num">
+      <div><span>Becher ausgegeben</span><span>${r.cupsIssued}</span></div>
+      <div><span>Becher zurück</span><span>${r.cupsReturned}</span></div>
+      <div class="tot"><span>Im Zeitraum nicht zurückgekommen</span><span>${r.cupsOpen}</span></div>
+      <div><span>Pfand eingenommen</span><span>${eur(r.depositIn)}</span></div>
+      <div><span>Pfand erstattet</span><span>${eur(r.depositOut)}</span></div>
+      <div><span>Pfand gespendet (${r.donatedCups} Becher)</span><span>${eur(r.depositDonated)}</span></div>
+      <div class="tot"><span>Pfand noch offen</span><span>${eur(r.depositIn - r.depositOut - r.depositDonated)}</span></div>
+    </div><p class="hint" style="margin-bottom:0">Das offene Pfand ist im Umsatz enthalten, gehört aber den Gästen, solange die Becher draußen sind. Gespendetes Pfand bleibt beim Verein.</p></div>
+
+    <h2 class="sec">Artikel</h2>
+    <div class="panel"><table class="htable num" style="margin-top:0">
+      <tr><th>Artikel</th><th>Menge</th><th>Umsatz</th></tr>
+      ${r.top.length ? r.top.map((t) => `<tr><td>${esc(t.name)}</td><td>${t.qty}</td><td>${eur(t.gross)}</td></tr>`).join('') : '<tr><td colspan="3">Keine Verkäufe</td></tr>'}
+    </table></div>
+
+    <h2 class="sec">Zutatenverbrauch</h2>
+    <div class="panel">${usageTable(r.usage)}
+      ${r.usage.salesDays ? `<p class="hint" style="margin-bottom:0">${r.usage.salesDays} Verkaufstag(e) im Zeitraum.</p>` : ''}</div>
+
+    <h2 class="sec">Einkaufsliste</h2>
+    <div class="panel">
+      <div class="row" style="flex-wrap:wrap;gap:10px">
+        <label class="f" style="margin:0;width:150px"><span>Planen für (Tage)</span><input class="input num" id="shopDays" type="number" min="1" max="14" value="${state.shopDays || 1}"></label>
+        <label class="f" style="margin:0;width:150px"><span>Puffer (%)</span><input class="input num" id="shopBuf" type="number" min="0" max="200" step="5" value="${state.shopBuf ?? 15}"></label>
+      </div>
+      <p class="hint">Bedarf = Ø-Verbrauch je Verkaufstag × Tage + Puffer. Erfasster Restbestand wird abgezogen, Gebinde werden aufgerundet.</p>
+      <div id="shopList">${shoppingHtml(shoppingList(r.usage, state.shopDays || 1, state.shopBuf ?? 15))}</div>
+      <button class="btn sm" id="shopPrint" style="margin-top:10px">Einkaufsliste drucken</button>
+    </div>
+
+    ${r.closings.length ? `<h2 class="sec">Kassenabschlüsse</h2>
+    <div class="panel"><table class="htable num" style="margin-top:0">
+      <tr><th>Abschluss</th><th>Soll</th><th>Ist</th><th>Differenz</th></tr>
+      ${r.closings.map((c) => `<tr><td>Nr. ${c.number}<div class="hint" style="font-size:12px">${dateTime(c.closedAt)}</div></td><td>${eur(c.expected)}</td><td>${eur(c.counted)}</td><td>${fmtDiff(c.difference)}</td></tr>`).join('')}
+      <tr><td><b>Summe Differenzen</b></td><td></td><td></td><td><b>${fmtDiff(r.closingsDifference)}</b></td></tr>
+    </table></div>` : ''}
+
+    ${showVat ? `<h2 class="sec">Mehrwertsteuer</h2><div class="panel"><table class="htable num" style="margin-top:0">
+      <tr><th>Satz</th><th>Brutto</th><th>Netto</th><th>MwSt</th></tr>
+      ${r.vat.map((v) => `<tr><td>${v.rate} %</td><td>${eur(v.gross)}</td><td>${eur(v.net)}</td><td>${eur(v.tax)}</td></tr>`).join('')}</table></div>` : ''}
+    ${r.voided || r.failed ? `<p class="hint">${r.voided} Storno(s) · ${r.failed} abgebrochene/fehlgeschlagene Zahlungen (nicht im Umsatz)</p>` : ''}`;
+}
+function eventPrintHtml(r) {
+  const line = (a, b) => `<div class="r"><span>${a}</span><span>${b}</span></div>`;
+  return `<div class="receipt num">
+    <div class="c"><b>${esc(state.settings.shopName || 'Kasse')}</b></div>
+    <div class="c"><b>EVENT-BERICHT</b></div><div class="c">${dayLabel(r.from)} – ${dayLabel(r.to)}</div><hr>
+    ${line('Umsatz', eur(r.total))}${line('Verkäufe', r.count)}${line('davon bar', eur(r.cash))}${line('davon Karte', eur(r.card))}<hr>
+    ${r.days.map((d) => line(dayLabel(d.date) + ` (${d.count})`, eur(d.total))).join('')}<hr>
+    ${line('Becher aus / zurück', `${r.cupsIssued} / ${r.cupsReturned}`)}${line('Pfand gespendet', eur(r.depositDonated))}${line('Pfand noch offen', eur(r.depositIn - r.depositOut - r.depositDonated))}<hr>
+    ${r.top.map((t) => line(`${t.qty} × ${esc(t.name)}`, eur(t.gross))).join('')}
+    ${r.closings.length ? `<hr>${r.closings.map((c) => line(`Abschluss ${c.number}`, fmtDiff(c.difference))).join('')}` : ''}
+    <hr><div class="c">erstellt ${new Date().toLocaleString('de-DE')}</div></div>`;
+}
+$('#evPrint').onclick = () => { if (!evData) return; $('#printArea').innerHTML = eventPrintHtml(evData); printNow(); };
+$('#evCsv').onclick = () => {
+  if (!evData) return;
+  const r = evData;
+  const m = (c) => (c / 100).toFixed(2).replace('.', ',');
+  const rows = [['Event-Bericht', `${r.from} bis ${r.to}`], [], ['Tag', 'Verkäufe', 'Bar', 'Karte', 'Umsatz', 'Becher aus', 'Becher zurück'],
+    ...r.days.map((d) => [d.date, d.count, m(d.cash), m(d.card), m(d.total), d.cupsIssued, d.cupsReturned]),
+    ['Gesamt', r.count, m(r.cash), m(r.card), m(r.total), r.cupsIssued, r.cupsReturned], [],
+    ['Artikel', 'Menge', 'Umsatz'], ...r.top.map((t) => [t.name, t.qty, m(t.gross)]), [],
+    ['Pfand eingenommen', m(r.depositIn)], ['Pfand erstattet', m(r.depositOut)], ['Pfand gespendet', m(r.depositDonated), `${r.donatedCups} Becher`], ['Pfand noch offen', m(r.depositIn - r.depositOut - r.depositDonated)],
+    [], ['Zutat', 'Verbrauch', 'Einheit', 'Gebinde', 'Ø je Verkaufstag', 'Restbestand'],
+    ...r.usage.rows.map((u) => [u.name, nf(u.amount), u.unit, u.packSize ? `${nf(u.packs, 1)} ${u.packLabel}` : '', nf(u.perDay), u.remaining == null ? '' : nf(u.remaining)])];
+  if (r.closings.length) rows.push([], ['Kassenabschluss', 'Geschlossen', 'Soll', 'Ist', 'Differenz'],
+    ...r.closings.map((c) => [c.number, new Date(c.closedAt).toLocaleString('de-DE'), m(c.expected), m(c.counted), m(c.difference)]));
+  const csv = '\ufeff' + rows.map((x) => x.map((c) => `"${String(c ?? '').replace(/"/g, '""')}"`).join(';')).join('\r\n');
+  const name = `event-${r.from}-bis-${r.to}.csv`;
+  if (isApp && AP.saveFile) return AP.saveFile(name, 'text/csv', csv);
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+};
+
+// Becher im Umlauf: ausgegeben − zurück seit Start der Zählung
+function renderCups(c, date) {
+  const box = $('#cupsWrap');
+  if (!c || !depTypes().length) { box.innerHTML = ''; return; }
+  const sinceTxt = c.since ? new Date(c.since).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : 'Beginn';
+  const back = c.issued ? Math.round((c.returned / c.issued) * 100) : 0;
+  const multi = c.types.length > 1;
+  box.innerHTML = `<h2 class="sec">Becher im Umlauf</h2>
+    <div class="panel">
+      <div class="cups">
+        <div><div class="n num">${c.inCirculation}</div><div class="u">Becher draußen</div></div>
+        <div class="sub num">Offenes Pfand <b style="color:var(--ink)">${eur(c.value)}</b><br>
+          ${c.issued} ausgegeben · ${c.returned} zurück${c.donated ? `<br>davon ${c.donated} gespendet ♥ ${eur(c.donatedValue)}` : ''}<br>seit ${sinceTxt}</div>
+        ${c.inCirculation < 0 ? `<div class="hint" style="grid-column:1/-1;margin-top:6px">Mehr zurück als ausgegeben – vermutlich Becher, die vor dem Neustart der Zählung ausgegeben wurden.</div>` : ''}
+        ${c.issued ? `<div class="cups-bar" role="img" aria-label="${back} Prozent zurückgegeben"><span style="width:${Math.min(100, back)}%"></span></div>
+        <div class="cups-legend num"><span>${back} % zurückgegeben</span><span>${Math.max(0, 100 - back)} % draußen</span></div>` : ''}
+      </div>
+      ${multi ? `<table class="htable num"><tr><th>Pfandart</th><th>Aus</th><th>Zurück</th><th>Draußen</th><th>Offen</th></tr>
+        ${c.types.map((t) => `<tr><td>${esc(t.name)}</td><td>${t.issued}</td><td>${t.returned}</td><td>${t.inCirculation}</td><td>${eur(t.value)}</td></tr>`).join('')}</table>` : ''}
+      <div class="row between" style="margin-top:12px;flex-wrap:wrap">
+        <span class="hint num">Am ${new Date(date + 'T12:00').toLocaleDateString('de-DE')}: ${c.day.issued} ausgegeben · ${c.day.returned} zurück${c.day.donated ? ` (${c.day.donated} gespendet)` : ''}</span>
+        <button class="btn sm" id="cupsReset">Neu zählen ab jetzt</button>
+      </div>
+    </div>`;
+  $('#cupsReset').onclick = async () => {
+    if (!(await askConfirm('Zählung der Becher im Umlauf ab jetzt neu beginnen? Zum Beispiel vor einem neuen Event. Verkäufe und Umsätze bleiben erhalten.', 'Neu beginnen'))) return;
+    closeSheet();
+    try { await api.call('POST', 'api/cups/reset'); toast('Zählung neu gestartet'); loadHistory(); }
+    catch (err) { toast(err.message, true); }
+  };
+}
+
+// Umsatz je Stunde: Säulen (eine Reihe, keine Legende), Antippen zeigt Details; Tabelle darunter
+let hourSel = null;
+function renderHours(hours) {
+  const box = $('#hourPanel');
+  if (!hours.length) { box.innerHTML = `<span class="hint">Keine Verkäufe an diesem Tag.</span>`; return; }
+  const max = Math.max(...hours.map((h) => h.total), 1);
+  const peak = hours.reduce((a, b) => (b.total > a.total ? b : a));
+  if (!hours.some((h) => h.hour === hourSel)) hourSel = null;
+  const cur = hours.find((h) => h.hour === hourSel) || peak;
+  const label = (h) => `${String(h.hour).padStart(2, '0')}–${String((h.hour + 1) % 24).padStart(2, '0')} Uhr`;
+  const step = hours.length > 12 ? 3 : hours.length > 7 ? 2 : 1;
+  box.innerHTML = `
+    <div class="hinfo"><div><div class="hint">${hourSel == null ? 'Stärkste Stunde · ' : ''}${label(cur)}</div><b class="num">${eur(cur.total)}</b></div>
+      <div class="hint num" style="text-align:right">${cur.count} ${cur.count === 1 ? 'Verkauf' : 'Verkäufe'}${cur.count ? ` · Ø ${eur(Math.round(cur.total / cur.count))}` : ''}<br>Bar ${eur(cur.cash)} · Karte ${eur(cur.card)}</div></div>
+    <div class="hchart ${hourSel != null ? 'sel' : ''}" role="img" aria-label="Umsatz je Stunde, stärkste Stunde ${label(peak)} mit ${eur(peak.total)}">
+      ${hours.map((h) => `<div class="hcol ${h.total <= 0 ? 'zero' : ''} ${h.hour === hourSel ? 'on' : ''}" data-h="${h.hour}" title="${label(h)}: ${eur(h.total)}">
+        ${h === peak && h.total > 0 ? `<span class="cap num" style="bottom:${Math.max(0, h.total) / max * 100}%">${eur(h.total).replace(/,00\s€/, ' €')}</span>` : ''}
+        <div class="bar" style="height:${Math.max(0, h.total) / max * 100}%"></div></div>`).join('')}
+    </div>
+    <div class="hx">${hours.map((h, i) => `<span>${i % step === 0 ? h.hour : ''}</span>`).join('')}</div>
+    <table class="htable num"><tr><th>Stunde</th><th>Verkäufe</th><th>Bar</th><th>Karte</th><th>Umsatz</th></tr>
+      ${hours.map((h) => `<tr class="${h.hour === hourSel ? 'on' : ''}" data-h="${h.hour}"><td>${label(h)}</td><td>${h.count}</td><td>${eur(h.cash)}</td><td>${eur(h.card)}</td><td>${eur(h.total)}</td></tr>`).join('')}
+    </table>`;
+  box.onclick = (e) => {
+    const t = e.target.closest('[data-h]');
+    if (!t) return;
+    const h = Number(t.dataset.h);
+    hourSel = hourSel === h ? null : h;
+    renderHours(hours);
+  };
+}
+
+$('#orderList').addEventListener('click', (e) => {
+  const li = e.target.closest('li[data-id]');
+  if (li) showOrder(histOrders.find((o) => o.id === li.dataset.id));
+});
+$('#exportCsv').onclick = () => {
+  const rows = [['Bon', 'Datum', 'Uhrzeit', 'Status', 'Zahlart', 'Artikel', 'Menge', 'Einzelpreis', 'MwSt %', 'Zeilensumme', 'SumUp-Transaktion']];
+  for (const o of histOrders.slice().reverse()) for (const i of o.items) {
+    const d = new Date(o.createdAt);
+    rows.push([o.number, d.toLocaleDateString('de-DE'), d.toLocaleTimeString('de-DE'), STATUS[o.status], o.method === 'card' ? 'Karte' : 'Bar',
+      i.name, i.qty, (i.price / 100).toFixed(2).replace('.', ','), i.vat, ((i.price * i.qty) / 100).toFixed(2).replace('.', ','), o.sumup?.transactionCode || '']);
+  }
+  const csv = '﻿' + rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(';')).join('\r\n');
+  if (isApp && AP.saveFile) return AP.saveFile(`umsatz-${$('#histDate').value}.csv`, 'text/csv', csv);
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  a.download = `umsatz-${$('#histDate').value}.csv`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+};
+
+// ---------------- Zutaten & Rezepte ----------------
+state.ingredients = [];
+const nf = (n, max = 2) => Number(n || 0).toLocaleString('de-DE', { maximumFractionDigits: max });
+const amountTxt = (n, unit) => `${nf(n)} ${unit || ''}`.trim();
+const packTxt = (n, g) => (g.packSize ? `≈ ${nf(n, 1)} ${g.packLabel || 'Gebinde'}` : '');
+const UNITS = ['cl', 'ml', 'l', 'Stück', 'Zweig', 'Scheibe', 'g', 'kg', 'Spritzer', 'Barlöffel'];
+async function loadIngredients() {
+  try { state.ingredients = await api.call('GET', 'api/ingredients'); } catch { state.ingredients = []; }
+  renderLowBanner();
+}
+function renderLowBanner() {
+  const low = state.ingredients.filter((g) => g.low || (g.remaining != null && g.remaining <= 0));
+  const b = $('#lowBanner');
+  b.hidden = !low.length;
+  b.textContent = low.length ? 'Bald leer: ' + low.map((g) => `${g.name} (noch ${g.remaining <= 0 ? '0' : amountTxt(g.remaining, g.unit)})`).join(' · ') : '';
+}
+$('#lowBanner').onclick = () => { setView('products'); setProdMode('ings'); };
+let prodMode = 'items';
+function setProdMode(m) {
+  prodMode = m;
+  $$('#prodSeg button').forEach((b) => b.classList.toggle('on', b.dataset.m === m));
+  $('#itemsView').hidden = m !== 'items';
+  $('#ingsView').hidden = m !== 'ings';
+  if (m === 'ings') { loadIngredients().then(renderIngList); loadInventories(); }
+}
+$('#prodSeg').onclick = (e) => { const m = e.target.closest('[data-m]')?.dataset.m; if (m) setProdMode(m); };
+function renderIngList() {
+  const list = state.ingredients;
+  $('#ingList').innerHTML = list.length ? list.map((g) => `
+    <li class="click" data-id="${g.id}">
+      <div class="grow"><div class="t">${esc(g.name)}</div>
+        <div class="s num">${esc(g.unit)}${g.packSize ? ` · ${esc(g.packLabel || 'Gebinde')} ${nf(g.packSize)} ${esc(g.unit)}` : ''}
+        · in ${state.products.filter((p) => p.recipe?.some((r) => r.ingredientId === g.id)).length} Rezept(en)</div></div>
+      ${g.remaining != null ? `<div style="text-align:right" class="num ${g.low || g.remaining <= 0 ? 'ing-low' : ''}"><div><b>${amountTxt(Math.max(0, g.remaining), g.unit)}</b></div><div class="s">${packTxt(Math.max(0, g.remaining) / (g.packSize || 1), g)}</div></div>` : '<span class="hint">kein Bestand</span>'}
+    </li>`).join('')
+    : `<li style="display:block"><p class="hint" style="margin-top:0">Noch keine Zutaten.</p><button class="btn sm primary" id="ingSample">Typische Cocktail-Zutaten anlegen</button></li>`;
+  const sb = $('#ingSample');
+  if (sb) sb.onclick = async () => {
+    try { const r = await api.call('POST', 'api/ingredients/sample'); toast(`${r.added} Zutaten angelegt`); await loadIngredients(); renderIngList(); }
+    catch (err) { toast(err.message, true); }
+  };
+}
+$('#ingList').addEventListener('click', (e) => {
+  const li = e.target.closest('li[data-id]');
+  if (li) editIngredient(state.ingredients.find((g) => g.id === li.dataset.id));
+});
+$('#addIng').onclick = () => editIngredient(null);
+function editIngredient(g) {
+  const isNew = !g;
+  g ||= { name: '', unit: 'cl', packSize: 70, packLabel: 'Flasche', stock: null, remaining: null };
+  const usePacks = () => Number(String($('#gPack').value).replace(',', '.')) > 0;
+  openSheet(`<h3>${isNew ? 'Neue Zutat' : esc(g.name)}</h3>
+    <label class="f"><span>Name</span><input class="input" id="gName" value="${esc(g.name)}" placeholder="z. B. Rum weiß"></label>
+    <div class="row">
+      <label class="f" style="width:110px"><span>Einheit</span><input class="input" id="gUnit" list="unitList" value="${esc(g.unit)}"><datalist id="unitList">${UNITS.map((u) => `<option value="${u}">`).join('')}</datalist></label>
+      <label class="f" style="flex:1"><span>Gebinde (Einkauf)</span><div class="row"><input class="input num" id="gPack" inputmode="decimal" value="${g.packSize ? nf(g.packSize) : ''}" placeholder="70" style="width:80px"><input class="input" id="gPackLabel" value="${esc(g.packLabel || '')}" placeholder="Flasche"></div></label>
+    </div>
+    <label class="f"><span>Einkaufspreis je Gebinde (optional, für Warenwert)</span><input class="input num" id="gPrice" inputmode="decimal" value="${g.packPrice ? (g.packPrice / 100).toFixed(2).replace('.', ',') : ''}" placeholder="z. B. 12,99"></label>
+    ${isNew ? '' : `<div class="panel" style="margin-top:6px;box-shadow:none">
+      <div class="row between"><b>Bestand</b><span class="num ${g.low ? 'ing-low' : ''}">${g.remaining != null ? `noch ${amountTxt(Math.max(0, g.remaining), g.unit)} ${packTxt(Math.max(0, g.remaining) / (g.packSize || 1), g)}` : 'nicht erfasst'}</span></div>
+      ${g.stockAt ? `<div class="hint num">gezählt ${dateTime(g.stockAt)}: ${amountTxt(g.stock, g.unit)}, seitdem verbraucht ${amountTxt(g.usedSinceStock, g.unit)}</div>` : ''}
+      <label class="f"><span id="gStockLbl">Jetzt vorhanden (${g.packSize ? esc(g.packLabel || 'Gebinde') : esc(g.unit)})</span>
+        <div class="row"><input class="input num" id="gStock" inputmode="decimal" placeholder="${g.packSize ? 'z. B. 6 oder 5,5' : '0'}"><button class="btn sm" data-x="stock">Bestand setzen</button></div></label>
+      <label class="f"><span>Wareneingang (${g.packSize ? esc(g.packLabel || 'Gebinde') : esc(g.unit)}) – Nachkauf zum Bestand addieren</span>
+        <div class="row"><input class="input num" id="gRecv" inputmode="decimal" placeholder="z. B. 3"><button class="btn sm" data-x="recv">Zugang buchen</button></div></label>
+      ${g.stock != null ? `<button class="ghost" data-x="nostock">Bestand nicht mehr erfassen</button>` : ''}
+    </div>`}
+    <div class="actions ${isNew ? 'two' : ''}">
+      ${isNew ? '' : `<button class="btn danger" data-x="del">Löschen</button>`}
+      <button class="btn" data-x="cancel">Abbrechen</button><button class="btn primary" data-x="save">Speichern</button></div>`);
+  $('#sheet').onclick = async (e) => {
+    const x = e.target.closest('[data-x]')?.dataset.x;
+    if (!x) return;
+    if (x === 'cancel') return closeSheet();
+    try {
+      if (x === 'save') {
+        if (!$('#gName').value.trim()) return toast('Bitte Namen eingeben', true);
+        const packSize = Number(String($('#gPack').value).replace(',', '.'));
+        const price = $('#gPrice').value.trim() ? parseMoney($('#gPrice').value) : null;
+        if (price != null && !(price > 0)) return toast('Einkaufspreis ungültig', true);
+        const body = { name: $('#gName').value, unit: $('#gUnit').value || 'cl', packSize: packSize > 0 ? packSize : null, packLabel: $('#gPackLabel').value, packPrice: price };
+        await api.call(isNew ? 'POST' : 'PUT', isNew ? 'api/ingredients' : `api/ingredients/${g.id}`, body);
+        toast('Gespeichert');
+      }
+      if (x === 'stock') {
+        const v = Number(String($('#gStock').value).replace(',', '.'));
+        if (!Number.isFinite(v) || v < 0 || $('#gStock').value.trim() === '') return toast('Bitte Bestand eingeben', true);
+        const stock = g.packSize ? v * g.packSize : v;
+        await api.call('POST', `api/ingredients/${g.id}/stock`, { stock });
+        toast(`Bestand: ${amountTxt(stock, g.unit)}`);
+      }
+      if (x === 'recv') {
+        const v = Number(String($('#gRecv').value).replace(',', '.'));
+        if (!(v > 0)) return toast('Bitte Menge eingeben', true);
+        const amount = g.packSize ? v * g.packSize : v;
+        await api.call('POST', `api/ingredients/${g.id}/receive`, { amount });
+        toast(`Zugang: ${amountTxt(amount, g.unit)}`);
+      }
+      if (x === 'nostock') await api.call('POST', `api/ingredients/${g.id}/stock`, { stock: null });
+      if (x === 'del') {
+        if (!(await askConfirm(`„${g.name}“ löschen? Sie wird auch aus allen Rezepten entfernt.`, 'Löschen'))) return;
+        await api.call('DELETE', `api/ingredients/${g.id}`);
+        await loadProducts();
+      }
+      closeSheet(); await loadIngredients(); renderIngList();
+    } catch (err) { toast(err.message, true); }
+  };
+}
+// ---------------- Inventur ----------------
+const invQty = (amount, l) => (l.packSize ? `${nf(amount / l.packSize, 2)} ${l.packLabel || 'Gebinde'}` : amountTxt(amount, l.unit));
+const diffTxt = (d, l) => (d == null ? '–' : `${d > 0 ? '+' : d < 0 ? '−' : '±'}${amountTxt(Math.abs(d), l.unit)}`);
+async function loadInventories() {
+  let list = [];
+  try { list = await api.call('GET', 'api/inventories'); } catch {}
+  $('#invList').innerHTML = list.length ? list.map((v) => `
+    <li class="click" data-inv="${v.id}"><div class="grow"><div class="t">Inventur ${v.number}${v.note ? ` · ${esc(v.note)}` : ''}</div>
+      <div class="s num">${dateTime(v.at)} · ${v.lines} Zutaten · ${v.withDiff} mit Differenz</div></div>
+      ${v.diffValue != null ? `<strong class="num ${v.diffValue < 0 ? 'ing-low' : ''}">${fmtDiff(v.diffValue)}</strong>` : ''}</li>`).join('')
+    : `<li><span class="hint">Noch keine Inventur.</span></li>`;
+}
+$('#invList').addEventListener('click', async (e) => {
+  const li = e.target.closest('li[data-inv]');
+  if (!li) return;
+  try { showInventory(await api.call('GET', `api/inventories/${li.dataset.inv}`)); } catch (err) { toast(err.message, true); }
+});
+$('#invStart').onclick = async () => {
+  await loadIngredients();
+  if (!state.ingredients.length) return toast('Bitte zuerst Zutaten anlegen', true);
+  const list = state.ingredients;
+  openSheet(`<h3>Inventur</h3>
+    <p class="hint">Zähle, was noch da ist, wahlweise in Gebinden (angebrochene als Kommazahl, z. B. 2,5 Flaschen) oder in der Einheit. Leere Felder werden nicht gezählt.</p>
+    <div id="invRows">${list.map((g) => {
+      const byPack = g.packSize && ['cl', 'ml', 'l', 'g', 'kg'].includes(g.unit);
+      return `<div class="inv-row" data-id="${g.id}">
+      <div><div class="nm">${esc(g.name)}</div></div>
+      <input class="input num" inputmode="decimal" placeholder="0">
+      ${g.packSize ? `<select class="input" data-mode><option value="pack" ${byPack ? 'selected' : ''}>${esc(g.packLabel || 'Gebinde')}</option><option value="unit" ${byPack ? '' : 'selected'}>${esc(g.unit)}</option></select>`
+        : `<span class="hint" style="font-size:14px">${esc(g.unit)}</span>`}
+      <div class="sub num" data-sub>Soll: ${g.remaining == null ? 'nicht erfasst' : invQty(Math.max(0, g.remaining), g)}</div></div>`;
+    }).join('')}</div>
+    <label class="f"><span>Notiz (optional)</span><input class="input" id="invNote" placeholder="z. B. Samstag nach Feierabend"></label>
+    <div class="actions two"><button class="btn" data-x="cancel">Abbrechen</button><button class="btn primary" data-x="ok">Inventur abschließen</button></div>`, { dismissable: false });
+  const countedOf = (row) => {
+    const g = list.find((x) => x.id === row.dataset.id);
+    const raw = $('input', row).value.trim();
+    if (raw === '') return { g, counted: null };
+    const v = Number(raw.replace(',', '.'));
+    const asPack = g.packSize && $('[data-mode]', row)?.value === 'pack';
+    return { g, counted: Number.isFinite(v) && v >= 0 ? (asPack ? v * g.packSize : v) : NaN };
+  };
+  $('#sheet').onchange = (e) => { if (e.target.matches('[data-mode]')) $('#sheet').oninput({ target: e.target }); };
+  $('#sheet').oninput = (e) => {
+    const row = e.target.closest('.inv-row');
+    if (!row) return;
+    const { g, counted } = countedOf(row);
+    const base = `Soll: ${g.remaining == null ? 'nicht erfasst' : invQty(Math.max(0, g.remaining), g)}`;
+    if (counted == null || Number.isNaN(counted)) { $('[data-sub]', row).textContent = base; return; }
+    const d = g.remaining == null ? null : Math.round((counted - g.remaining) * 100) / 100;
+    $('[data-sub]', row).innerHTML = `${base} · Ist: ${amountTxt(counted, g.unit)}${d == null ? '' : ` · <span class="${d < 0 ? 'd-minus' : d > 0 ? 'd-plus' : ''}">${diffTxt(d, g)}</span>`}`;
+  };
+  $('#sheet').onclick = async (e) => {
+    const x = e.target.closest('[data-x]')?.dataset.x;
+    if (x === 'cancel') return closeSheet();
+    if (x !== 'ok') return;
+    const lines = $$('#invRows .inv-row').map(countedOf);
+    if (lines.some((l) => Number.isNaN(l.counted))) return toast('Bitte nur Zahlen eingeben', true);
+    const counted = lines.filter((l) => l.counted != null);
+    if (!counted.length) return toast('Bitte mindestens eine Zutat zählen', true);
+    const noteVal = $('#invNote').value.trim();
+    // Zweistufig bestätigen, ohne das Fenster zu verlassen (Zählung bleibt erhalten)
+    const btn = e.target.closest('[data-x=ok]');
+    if (!btn.dataset.armed) {
+      btn.dataset.armed = '1';
+      btn.textContent = `${counted.length} von ${lines.length} gezählt – jetzt abschließen`;
+      btn.style.background = 'var(--danger)';
+      return;
+    }
+    btn.disabled = true;
+    try {
+      const inv = await api.call('POST', 'api/inventories', { note: noteVal, lines: counted.map((l) => ({ ingredientId: l.g.id, counted: l.counted })) });
+      await loadIngredients(); renderIngList(); loadInventories();
+      showInventory(inv);
+    } catch (err) { toast(err.message, true); btn.disabled = false; }
+  };
+};
+function inventoryHtml(v) {
+  return `<div class="receipt num">
+    <div class="c"><b>${esc(state.settings.shopName || 'Kasse')}</b></div>
+    <div class="c"><b>INVENTUR Nr. ${v.number}</b></div><div class="c">${new Date(v.at).toLocaleString('de-DE')}</div>
+    ${v.note ? `<div class="c">${esc(v.note)}</div>` : ''}<hr>
+    ${v.lines.map((l) => `<div><b>${esc(l.name)}</b></div>
+      <div class="r"><span>&nbsp;Ist</span><span>${invQty(l.counted, l)}${l.packSize ? ` (${amountTxt(l.counted, l.unit)})` : ''}</span></div>
+      ${l.expected != null ? `<div class="r"><span>&nbsp;Soll</span><span>${amountTxt(Math.max(0, l.expected), l.unit)}</span></div>
+      <div class="r"><span>&nbsp;Differenz</span><span>${diffTxt(l.diff, l)}${l.diffValue != null && l.diffValue !== 0 ? ` · ${fmtDiff(l.diffValue)}` : ''}</span></div>` : ''}
+      ${l.value != null ? `<div class="r"><span>&nbsp;Warenwert</span><span>${eur(l.value)}</span></div>` : ''}`).join('')}
+    <hr>${v.totalValue != null ? `<div class="r tot"><span>WARENWERT</span><span>${eur(v.totalValue)}</span></div>` : ''}
+    ${v.diffValue != null ? `<div class="r tot"><span>DIFFERENZ</span><span>${fmtDiff(v.diffValue)}</span></div>` : ''}
+  </div>`;
+}
+function showInventory(v) {
+  openSheet(`<div class="row between" style="margin-bottom:12px"><h3>Inventur ${v.number}</h3><span class="hint">${dateTime(v.at)}</span></div>
+    ${inventoryHtml(v)}
+    <div class="actions" style="grid-template-columns:1fr 1fr 1fr"><button class="btn" data-x="print">Drucken</button><button class="btn" data-x="csv">CSV</button><button class="btn primary" data-x="close">Schließen</button></div>`);
+  $('#sheet').onclick = (e) => {
+    const x = e.target.closest('[data-x]')?.dataset.x;
+    if (x === 'close') closeSheet();
+    if (x === 'print') { $('#printArea').innerHTML = inventoryHtml(v); printNow(); }
+    if (x === 'csv') {
+      const m = (c) => (c == null ? '' : (c / 100).toFixed(2).replace('.', ','));
+      const rows = [['Inventur', v.number, new Date(v.at).toLocaleString('de-DE'), v.note || ''], [],
+        ['Zutat', 'Einheit', 'Soll', 'Ist', 'Differenz', 'Gebinde', 'Ist in Gebinden', 'Preis je Gebinde', 'Warenwert', 'Differenz €'],
+        ...v.lines.map((l) => [l.name, l.unit, l.expected == null ? '' : nf(l.expected), nf(l.counted), l.diff == null ? '' : nf(l.diff),
+          l.packSize ? `${nf(l.packSize)} ${l.unit} ${l.packLabel}` : '', l.packSize ? nf(l.counted / l.packSize) : '', m(l.packPrice), m(l.value), m(l.diffValue)]),
+        [], ['Warenwert gesamt', m(v.totalValue)], ['Differenz gesamt', m(v.diffValue)]];
+      const csv = '\ufeff' + rows.map((r) => r.map((c) => `"${String(c ?? '').replace(/"/g, '""')}"`).join(';')).join('\r\n');
+      const name = `inventur-${v.number}.csv`;
+      if (isApp && AP.saveFile) return AP.saveFile(name, 'text/csv', csv);
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+      a.download = name; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    }
+  };
+}
+
+// Rezept-Editor im Artikel-Fenster
+function recipeRows(recipe) {
+  const opts = (sel) => state.ingredients.map((g) => `<option value="${g.id}" ${g.id === sel ? 'selected' : ''}>${esc(g.name)}</option>`).join('');
+  return recipe.map((r) => {
+    const g = state.ingredients.find((x) => x.id === r.ingredientId);
+    return `<div class="rec-row"><select class="input" data-r="ing">${opts(r.ingredientId)}</select>
+      <input class="input num" data-r="amt" inputmode="decimal" value="${r.amount ? nf(r.amount) : ''}" placeholder="0">
+      <span class="u">${esc(g?.unit || '')}</span><button class="ghost" data-r="del" style="font-size:20px;color:var(--danger)">×</button></div>`;
+  }).join('');
+}
+const readRecipe = () => $$('#recRows .rec-row').map((row) => ({
+  ingredientId: $('[data-r=ing]', row).value,
+  amount: Number(String($('[data-r=amt]', row).value).replace(',', '.')),
+})).filter((r) => r.ingredientId && r.amount > 0);
+
+// ---------------- Usage (Umsatz) ----------------
+function usageTable(u, { packs = true } = {}) {
+  if (!u.rows.length) return `<p class="hint" style="margin:0">Noch keine Zutaten mit Rezept. Unter Artikel → Zutaten anlegen und beim Cocktail das Rezept eintragen.</p>`;
+  const used = u.rows.filter((r) => r.amount > 0);
+  return `<table class="htable num" style="margin-top:0">
+    <tr><th>Zutat</th><th>Verbrauch</th>${packs ? '<th class="opt">Gebinde</th>' : ''}<th>Rest</th></tr>
+    ${(used.length ? used : u.rows).map((r) => `<tr><td>${esc(r.name)}</td><td>${amountTxt(r.amount, r.unit)}</td>
+      ${packs ? `<td class="opt">${r.packSize ? `${nf(r.packs, 1)} ${esc(r.packLabel || '')}` : '–'}</td>` : ''}
+      <td class="${r.low || (r.remaining != null && r.remaining <= 0) ? 'ing-low' : ''}">${r.remaining == null ? '–' : amountTxt(Math.max(0, r.remaining), r.unit)}</td></tr>`).join('')}
+  </table>
+  ${u.withoutRecipe.length ? `<p class="hint" style="margin-bottom:0">Ohne Rezept verkauft (nicht im Verbrauch): ${u.withoutRecipe.map((w) => `${w.qty}× ${esc(w.name)}`).join(', ')}</p>` : ''}`;
+}
+function renderUsageDay(u) {
+  $('#usageWrap').innerHTML = !state.ingredients.length && !u.rows.length ? '' : `<h2 class="sec">Zutatenverbrauch</h2><div class="panel">${usageTable(u)}</div>`;
+}
+// Einkaufsliste: Ø-Verbrauch pro Verkaufstag × geplante Tage + Puffer − Restbestand
+function shoppingList(u, days, buffer) {
+  return u.rows.filter((r) => r.perDay > 0).map((r) => {
+    const need = r.perDay * days * (1 + buffer / 100);
+    const missing = Math.max(0, need - Math.max(0, r.remaining ?? 0));
+    const packsBuy = r.packSize ? Math.ceil(missing / r.packSize - 1e-9) : null;
+    return { ...r, need, missing, packsBuy };
+  });
+}
+function shoppingHtml(list) {
+  if (!list.length) return `<p class="hint" style="margin:0">Noch kein Verbrauch im Zeitraum.</p>`;
+  return `<table class="htable num" style="margin-top:0">
+    <tr><th>Zutat</th><th>Bedarf</th><th class="opt">Rest</th><th>Kaufen</th></tr>
+    ${list.map((r) => `<tr><td>${esc(r.name)}</td><td>${amountTxt(Math.ceil(r.need * 10) / 10, r.unit)}</td>
+      <td class="opt">${r.remaining == null ? '–' : amountTxt(Math.max(0, r.remaining), r.unit)}</td>
+      <td class="buy">${r.missing <= 0 ? '<span style="color:var(--muted);font-weight:600">reicht</span>' : r.packSize ? `${r.packsBuy} ${esc(r.packLabel || 'Gebinde')}` : amountTxt(Math.ceil(r.missing), r.unit)}</td></tr>`).join('')}
+  </table>`;
+}
+
+// ---------------- Artikel ----------------
+function renderProductList() {
+  const sorted = state.products.slice().sort((a, b) => (a.category || '').localeCompare(b.category || '') || a.name.localeCompare(b.name));
+  $('#productList').innerHTML = sorted.map((p) => `
+    <li class="click" data-id="${p.id}" style="${p.active === false ? 'opacity:.5' : ''}">
+      <span class="dot" style="background:${esc(p.color)}"></span>
+      <div class="grow"><div class="t">${esc(p.name)}</div><div class="s">${esc(p.category)}${noVat() ? '' : ` · ${p.vat} % MwSt`}${p.recipe?.length ? ` · Rezept (${p.recipe.length})` : ''}${depOf(p.id) ? ` · Pfand ${eur(depOf(p.id).amount)}` : ''}${p.active === false ? ' · ausgeblendet' : ''}</div></div>
+      <strong class="num">${eur(p.price)}</strong></li>`).join('') || `<li><span class="hint">Noch keine Artikel.</span></li>`;
+}
+$('#productList').addEventListener('click', (e) => {
+  const li = e.target.closest('li[data-id]');
+  if (li) editProduct(state.products.find((p) => p.id === li.dataset.id));
+});
+$('#addProduct').onclick = () => editProduct(null);
+
+function editProduct(p) {
+  const isNew = !p;
+  p ||= { name: '', price: 0, category: state.cat !== 'Alle' ? state.cat : '', kitchen: true, vat: 19, color: COLORS[0], active: true };
+  let color = p.color;
+  const cats = [...new Set(state.products.map((x) => x.category))];
+  openSheet(`<h3>${isNew ? 'Neuer Artikel' : 'Artikel bearbeiten'}</h3>
+    <label class="f"><span>Name</span><input class="input" id="pName" value="${esc(p.name)}"></label>
+    <div class="row">
+      <label class="f" style="flex:1"><span>Preis (brutto)</span><input class="input num" id="pPrice" inputmode="decimal" value="${isNew ? '' : (p.price / 100).toFixed(2).replace('.', ',')}" placeholder="0,00"></label>
+      <label class="f vat-only" style="width:110px"><span>MwSt</span><select class="input" id="pVat">${[19, 7, 0].map((v) => `<option value="${v}" ${v === p.vat ? 'selected' : ''}>${v} %</option>`).join('')}</select></label>
+    </div>
+    <label class="f"><span>Pfand</span><select class="input" id="pDep"><option value="">kein Pfand</option>${depTypes().map((d) => `<option value="${esc(d.id)}" ${d.id === p.depositId ? 'selected' : ''}>${esc(d.name)} (${eur(d.amount)})</option>`).join('')}</select></label>
+    <label class="f"><span>Kategorie</span><input class="input" id="pCat" list="catList" value="${esc(p.category)}"><datalist id="catList">${cats.map((c) => `<option value="${esc(c)}">`).join('')}</datalist></label>
+    <div class="f" style="margin:12px 0"><span class="hint" style="display:block;font-weight:600;margin-bottom:5px">Farbe</span><div class="swatches" id="sw">${COLORS.map((c) => `<button data-c="${c}" style="background:${c}" class="${c === color ? 'on' : ''}"></button>`).join('')}</div></div>
+    <div class="f" style="margin:14px 0 4px"><span class="hint" style="display:block;font-weight:600;margin-bottom:6px">Rezept (je Stück, für den Zutatenverbrauch)</span>
+      ${state.ingredients.length ? `<div id="recRows">${recipeRows(p.recipe || [])}</div><button class="ghost" data-x="recAdd" style="padding-left:0">+ Zutat hinzufügen</button>`
+        : `<p class="hint" style="margin:0">Lege zuerst unter Artikel → Zutaten deine Zutaten an.</p>`}</div>
+    <label class="row" style="margin:14px 0 0"><input type="checkbox" id="pKitchen" ${p.kitchen ? 'checked' : ''} style="width:20px;height:20px"> Geht an die Bar (Bar-Tablet)</label>
+    <label class="row" style="margin:14px 0"><input type="checkbox" id="pActive" ${p.active !== false ? 'checked' : ''} style="width:20px;height:20px"> In der Kasse anzeigen</label>
+    <div class="actions ${isNew ? 'two' : ''}">
+      ${isNew ? '' : `<button class="btn danger" data-x="del">Löschen</button>`}
+      <button class="btn" data-x="cancel">Abbrechen</button><button class="btn primary" data-x="save">Speichern</button></div>`);
+  $('#sheet').onchange = (e) => {
+    if (e.target.dataset.r !== 'ing') return;
+    const g = state.ingredients.find((x) => x.id === e.target.value);
+    $('.u', e.target.closest('.rec-row')).textContent = g?.unit || '';
+  };
+  $('#sheet').onclick = async (e) => {
+    const c = e.target.closest('[data-c]')?.dataset.c;
+    if (c) { color = c; $$('#sw button').forEach((b) => b.classList.toggle('on', b.dataset.c === c)); e.preventDefault(); return; }
+    if (e.target.closest('[data-r=del]')) { e.target.closest('.rec-row').remove(); return; }
+    const x = e.target.closest('[data-x]')?.dataset.x;
+    if (x === 'recAdd') {
+      const used = new Set(readRecipe().map((r) => r.ingredientId));
+      const next = state.ingredients.find((g) => !used.has(g.id)) || state.ingredients[0];
+      $('#recRows').insertAdjacentHTML('beforeend', recipeRows([{ ingredientId: next.id, amount: 0 }]));
+      $('#recRows .rec-row:last-child [data-r=amt]').focus();
+      return;
+    }
+    if (x === 'cancel') return closeSheet();
+    try {
+      if (x === 'save') {
+        const price = parseMoney($('#pPrice').value);
+        if (!$('#pName').value.trim()) return toast('Bitte Namen eingeben', true);
+        if (!Number.isFinite(price)) return toast('Bitte gültigen Preis eingeben', true);
+        const body = { name: $('#pName').value, price, vat: Number($('#pVat').value), category: $('#pCat').value || 'Sonstiges', color, active: $('#pActive').checked, kitchen: $('#pKitchen').checked, depositId: $('#pDep').value || null,
+          ...(state.ingredients.length ? { recipe: readRecipe() } : {}) };
+        await api.call(isNew ? 'POST' : 'PUT', isNew ? 'api/products' : `api/products/${p.id}`, body);
+        toast('Gespeichert');
+      }
+      if (x === 'del') {
+        if (!(await askConfirm(`„${p.name}“ löschen?`, 'Löschen'))) return;
+        await api.call('DELETE', `api/products/${p.id}`);
+        state.cart = state.cart.filter((l) => l.productId !== p.id);
+        renderCart();
+        toast('Gelöscht');
+      }
+      if (x === 'save' || x === 'del') { closeSheet(); await loadProducts(); renderProductList(); }
+    } catch (err) { toast(err.message, true); }
+  };
+}
+
+// ---------------- Einstellungen ----------------
+async function loadSettings() {
+  state.settings = await api.call('GET', 'api/settings');
+  $('#setShop').value = state.settings.shopName || '';
+  $('#setFooter').value = state.settings.receiptFooter || '';
+  $('#kUrl').value = location.origin + location.pathname + '#bar';
+  $('#kDemoHint').hidden = !api.demo;
+  $('#setNoVat').checked = noVat();
+  $('#setVatNote').value = state.settings.vatNote || '';
+  $('#vatNoteWrap').hidden = !noVat();
+  applyVatMode();
+  renderDepEditor(depTypes());
+  $('#demoTools').hidden = !api.demo;
+  const h = state.health;
+  $('#appSettings').hidden = !isApp;
+  $('#webCardSettings').hidden = isApp;
+  if (isApp) { renderAppSettings(); return; }
+  $$('input[name=cardMode]').forEach((r) => (r.checked = r.value === (h.cardMode || 'switch')));
+  $('#switchPanel').hidden = h.cardMode !== 'switch';
+  $('#cloudPanel').hidden = h.cardMode === 'switch';
+  $('#switchInfo').innerHTML = h.mode !== 'live'
+    ? 'Demo-Modus: Die SumUp-App wird nur simuliert.'
+    : h.switch
+      ? `Bereit. Kartenzahlungen laufen über die SumUp-App${h.cloud ? ' und werden per API bei SumUp gegengeprüft' : ' (ohne API-Schlüssel keine Gegenprüfung)'}.`
+      : '<b style="color:var(--danger)">SUMUP_AFFILIATE_KEY und SUMUP_APP_ID fehlen in der .env-Datei.</b>';
+  if (h.cardMode === 'switch') return;
+  $('#modeInfo').innerHTML = h.mode === 'live'
+    ? `Verbunden mit SumUp-Händlerkonto <b>${esc(h.merchant)}</b>. Zahlungsstatus über ${h.webhook ? 'Webhook + API-Abgleich' : 'API-Abfrage (kein Webhook konfiguriert)'}.${h.affiliate ? '' : ' <b style="color:var(--danger)">Affiliate-Key fehlt – Checkouts werden abgelehnt.</b>'}`
+    : `Demo-Modus – keine Verbindung zu SumUp. ${api.demo ? 'Die App läuft komplett im Browser.' : 'Trage SUMUP_API_KEY und SUMUP_MERCHANT_CODE in die .env-Datei ein, um live zu gehen.'}`;
+  await loadReaders();
+}
+async function loadReaders() {
+  const ul = $('#readerList');
+  ul.innerHTML = `<li><span class="hint">Lade Terminals …</span></li>`;
+  try {
+    const { readers, selected } = await api.call('GET', 'api/readers');
+    ul.innerHTML = readers.length ? readers.map((r) => `
+      <li data-id="${esc(r.id)}" data-name="${esc(r.name)}">
+        <input type="radio" name="rdr" ${r.id === selected ? 'checked' : ''} style="width:20px;height:20px" ${r.status === 'expired' ? 'disabled' : ''}>
+        <div class="grow"><div class="t">${esc(r.name)}</div><div class="s">${esc(r.device?.model || '')} · ${esc(r.status)} <span data-stat></span></div></div>
+        <button class="ghost" data-a="status">Status</button><button class="ghost" data-a="unpair" style="color:var(--danger)">Entkoppeln</button>
+      </li>`).join('') : `<li><span class="hint">Noch kein Terminal gekoppelt.</span></li>`;
+    await loadHealth();
+  } catch (err) { ul.innerHTML = `<li><span class="hint" style="color:var(--danger)">${esc(err.message)}</span></li>`; }
+}
+$('#readerList').addEventListener('click', async (e) => {
+  const li = e.target.closest('li[data-id]');
+  if (!li) return;
+  const id = li.dataset.id;
+  try {
+    if (e.target.matches('input[type=radio]')) {
+      await api.call('POST', 'api/readers/select', { id, name: li.dataset.name });
+      await loadHealth(); toast(`„${li.dataset.name}“ ausgewählt`);
+    }
+    const a = e.target.closest('[data-a]')?.dataset.a;
+    if (a === 'status') {
+      const s = await api.call('GET', `api/readers/${encodeURIComponent(id)}/status`);
+      $('[data-stat]', li).textContent = `· ${s.status === 'ONLINE' ? 'online' : 'offline'}${s.battery_level != null ? ` · Akku ${Math.round(s.battery_level)} %` : ''}${s.connection_type ? ` · ${s.connection_type}` : ''}`;
+    }
+    if (a === 'unpair') {
+      if (!(await askConfirm(`„${li.dataset.name}“ entkoppeln?`, 'Entkoppeln'))) return;
+      closeSheet();
+      await api.call('DELETE', `api/readers/${encodeURIComponent(id)}`);
+      toast('Entkoppelt'); loadReaders();
+    }
+  } catch (err) { toast(err.message, true); }
+});
+$('#pairBtn').onclick = async () => {
+  const code = $('#pairCode').value.trim();
+  if (!code) return toast('Bitte Kopplungscode vom Terminal eingeben', true);
+  $('#pairBtn').disabled = true;
+  try {
+    const r = await api.call('POST', 'api/readers/pair', { code, name: $('#pairName').value.trim() || 'Kasse' });
+    toast(`„${r.name}“ gekoppelt`);
+    $('#pairCode').value = $('#pairName').value = '';
+    loadReaders();
+  } catch (err) { toast(err.message, true); }
+  $('#pairBtn').disabled = false;
+};
+$('#saveSettings').onclick = async () => {
+  try {
+    state.settings = await api.call('PUT', 'api/settings', { shopName: $('#setShop').value, receiptFooter: $('#setFooter').value, noVat: $('#setNoVat').checked, vatNote: $('#setVatNote').value });
+    applyVatMode(); renderCart(); renderCatalog(); $('#vatNoteWrap').hidden = !noVat();
+    await loadHealth(); toast('Gespeichert');
+  } catch (err) { toast(err.message, true); }
+};
+$$('input[name=cardMode]').forEach((r) => (r.onchange = async () => {
+  try { await api.call('PUT', 'api/settings', { cardMode: r.value }); await loadHealth(); loadSettings(); toast('Gespeichert'); }
+  catch (err) { toast(err.message, true); }
+}));
+function renderDepEditor(list) {
+  $('#depList').innerHTML = list.map((d) => `<div class="dep-edit" data-id="${esc(d.id || '')}">
+    <input class="input" data-f="name" value="${esc(d.name)}" placeholder="Name">
+    <input class="input num" data-f="amount" inputmode="decimal" value="${d.amount ? moneyStr(d.amount) : ''}" placeholder="0,00">
+    <select class="input vat-only" data-f="vat">${[19, 7, 0].map((v) => `<option value="${v}" ${v === d.vat ? 'selected' : ''}>${v} %</option>`).join('')}</select>
+    <button class="ghost" data-del style="color:var(--danger);font-size:20px" aria-label="Entfernen">×</button></div>`).join('') || '<p class="hint">Keine Pfandarten.</p>';
+}
+const readDepEditor = () => $$('#depList .dep-edit').map((r) => ({
+  id: r.dataset.id || undefined, name: $('[data-f=name]', r).value, amount: parseMoney($('[data-f=amount]', r).value), vat: Number($('[data-f=vat]', r).value),
+}));
+$('#depList').addEventListener('click', (e) => { if (e.target.closest('[data-del]')) { e.target.closest('.dep-edit').remove(); } });
+$('#depAdd').onclick = () => renderDepEditor([...readDepEditor(), { name: '', amount: 0, vat: 19 }]);
+$('#depSave').onclick = async () => {
+  try {
+    state.settings = await api.call('PUT', 'api/settings', { depositTypes: readDepEditor() });
+    await loadProducts(); renderDepEditor(depTypes()); renderCart(); toast('Pfandarten gespeichert');
+  } catch (err) { toast(err.message, true); }
+};
+
+$('#setNoVat').onchange = () => { $('#vatNoteWrap').hidden = !$('#setNoVat').checked; };
+function renderAppSettings() {
+  const x = appInfo();
+  $('#appStatus').innerHTML = `SumUp: <b>${x.loggedIn ? `angemeldet${x.merchant ? ` (${esc(x.merchant)})` : ''}` : 'nicht angemeldet'}</b> · Lesegerät: <b>${x.readerConnected ? 'verbunden' : x.savedReader ? `gespeichert (${esc(x.savedReader)})` : 'keins'}</b>`
+    + (x.affiliateSet ? '' : '<br><b style="color:var(--danger)">Affiliate Key fehlt.</b>');
+  $('#appLogin').hidden = Boolean(x.loggedIn);
+  $('#appLogout').hidden = !x.loggedIn;
+  $('#appAffWrap').hidden = Boolean(x.affiliateFromBuild);
+  $('#appAff').value = x.affiliateKey || '';
+  $('#appServer').value = x.serverUrl || '';
+}
+if (isApp) {
+  $('#appLogin').onclick = () => AP.login();
+  $('#appLogout').onclick = async () => { if (await askConfirm('Bei SumUp abmelden?', 'Abmelden')) { closeSheet(); AP.logout(); renderAppSettings(); loadHealth(); } };
+  $('#appReader').onclick = () => AP.readerSettings();
+  $('#appRefresh').onclick = () => { renderAppSettings(); loadHealth(); };
+  $('#appAffSave').onclick = () => { AP.setAffiliateKey($('#appAff').value.trim()); toast('Gespeichert'); renderAppSettings(); };
+  $('#appServerSave').onclick = () => {
+    const v = $('#appServer').value.trim().replace(/\/+$/, '');
+    if (v && !/^https?:\/\/[^\s]+$/i.test(v)) return toast('Adresse muss mit http:// oder https:// beginnen', true);
+    AP.setServerUrl(v);
+  };
+}
+
+$('#resetDemo').onclick = async () => { if (await askConfirm('Alle Demo-Daten löschen?', 'Löschen')) api.reset(); };
+
+// ---------------- Küchen-Display (#kueche) ----------------
+const kitchen = { tab: 'open', timer: null, tick: null, known: null, sound: false, audio: null, data: { tickets: [], recent: [] }, wake: null };
+const isKitchen = () => location.hash === '#bar' || location.hash === '#kueche';
+function beep() {
+  if (!kitchen.sound || !kitchen.audio) return;
+  try {
+    const ctx = kitchen.audio;
+    [0, 0.22].forEach((t) => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.frequency.value = 880; o.connect(g); g.connect(ctx.destination);
+      g.gain.setValueAtTime(0.0001, ctx.currentTime + t);
+      g.gain.exponentialRampToValueAtTime(0.4, ctx.currentTime + t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + t + 0.18);
+      o.start(ctx.currentTime + t); o.stop(ctx.currentTime + t + 0.2);
+    });
+  } catch {}
+}
+async function loadKitchen() {
+  try { kitchen.data = await api.call('GET', 'api/kitchen'); } catch (err) { return; }
+  const ids = new Set(kitchen.data.tickets.map((t) => t.id));
+  if (kitchen.known && [...ids].some((id) => !kitchen.known.has(id))) { beep(); if (navigator.vibrate) navigator.vibrate(200); }
+  kitchen.known = ids;
+  renderKitchen();
+}
+function renderKitchen() {
+  const { tickets, recent } = kitchen.data;
+  const now = Date.now();
+  $('#kOpenN').textContent = tickets.length;
+  $('#kDoneN').textContent = recent.length;
+  $$('#kTabs button').forEach((b) => b.classList.toggle('on', b.dataset.t === kitchen.tab));
+  $('#kCounts').textContent = '';
+  $('#kClock').textContent = new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+  const card = (t, done) => {
+    const min = Math.floor((now - new Date(t.paidAt).getTime()) / 60000);
+    const age = min >= 10 ? 'var(--danger)' : min >= 5 ? 'var(--warn)' : '#6e675c';
+    return `<div class="k-card ${done ? 'donecard' : ''}" style="${done ? '' : `--age:${age}`}" data-order="${t.orderId}" data-key="${t.key}">
+      <div class="k-head"><span class="no num">#${t.number}</span><span class="age num">${done ? `fertig ${timeOf(t.doneAt)}` : `${min < 1 ? 'gerade eben' : `${min} Min`} · ${timeOf(t.paidAt)}`}</span></div>
+      <div class="k-item">${esc(t.name)}</div>
+      ${t.of > 1 ? `<div class="k-part num">Teil ${t.pos} von ${t.of} der Bestellung</div>` : ''}
+      ${t.note ? `<div class="k-note">${esc(t.note)}</div>` : ''}
+      <div class="k-foot">${done
+        ? `<button class="btn" data-k="new">↺ Zurückholen</button>`
+        : `<button class="btn primary" data-k="done">Fertig</button>`}</div>
+    </div>`;
+  };
+  if (kitchen.tab === 'done') {
+    $('#kGrid').innerHTML = recent.length ? recent.map((t) => card(t, true)).join('') : `<div class="k-empty">Noch nichts fertig</div>`;
+  } else {
+    $('#kGrid').innerHTML = tickets.length ? tickets.map((t) => card(t, false)).join('') : `<div class="k-empty">Keine offenen Bestellungen</div>`;
+  }
+}
+$('#kTabs').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-t]');
+  if (b) { kitchen.tab = b.dataset.t; renderKitchen(); }
+});
+async function setTicket(orderId, key, status) {
+  try { await api.call('POST', `api/kitchen/${orderId}/status`, { key, status }); loadKitchen(); }
+  catch (err) { alertKitchen(err.message); }
+}
+$('#kGrid').addEventListener('click', (e) => {
+  const c = e.target.closest('.k-card');
+  const k = e.target.closest('[data-k]')?.dataset.k;
+  if (c && k) setTicket(c.dataset.order, c.dataset.key, k);
+});
+
+function alertKitchen(msg) { $('#kCounts').textContent = msg; }
+$('#kSound').onclick = async () => {
+  kitchen.sound = !kitchen.sound;
+  if (kitchen.sound && !kitchen.audio) { try { kitchen.audio = new (window.AudioContext || window.webkitAudioContext)(); } catch {} }
+  try { await kitchen.audio?.resume(); } catch {}
+  $('#kSound').textContent = kitchen.sound ? 'Ton an' : 'Ton aus';
+  $('#kSound').classList.toggle('on', kitchen.sound);
+  if (kitchen.sound) { beep(); try { kitchen.wake = await navigator.wakeLock?.request('screen'); } catch {} }
+};
+$('#kBack').onclick = () => { history.replaceState(null, '', location.pathname); applyRoute(); };
+$('#kOpen').onclick = () => { location.hash = 'bar'; };
+function applyRoute() {
+  const on = isKitchen();
+  document.body.classList.toggle('kitchen-mode', on);
+  clearInterval(kitchen.timer); clearInterval(kitchen.tick);
+  if (on) {
+    closeSheet();
+    kitchen.known = null;
+    loadKitchen();
+    kitchen.timer = setInterval(loadKitchen, 3000);
+    kitchen.tick = setInterval(renderKitchen, 20000);
+  }
+}
+window.addEventListener('hashchange', applyRoute);
+
+// ---------------- Start ----------------
+(async () => {
+  await initApi();
+  try {
+    await loadHealth();
+    state.settings = await api.call('GET', 'api/settings');
+    applyVatMode();
+    await loadProducts();
+    renderCart();
+    try { state.cash = await api.call('GET', 'api/cash'); } catch {}
+    loadIngredients();
+    if (state.health.cardMode === 'cloud' && !state.health.readerId) api.call('GET', 'api/readers').then(loadHealth).catch(() => {});
+    if (isKitchen()) applyRoute(); else await resumeSwitch();
+  } catch (err) { toast(err.message, true); }
+})();
+</script>
+</body>
+</html>
