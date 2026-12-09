@@ -3,6 +3,7 @@ import http from 'node:http';
 import { readFile, writeFile, rename, mkdir } from 'node:fs/promises';
 import { existsSync, readFileSync } from 'node:fs';
 import { timingSafeEqual } from 'node:crypto';
+import { execFile } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createCore, seedDb, createMockPayments } from './public/core.js';
@@ -123,6 +124,24 @@ async function serveStatic(req, res, pathname) {
   }
 }
 
+// ---------- Uhrzeit vom Kassengerät übernehmen (Raspberry Pi ohne Internet/Echtzeituhr) ----------
+// Aktiv mit TIME_FROM_CLIENTS=1. Ist die Pi-Uhr nicht per NTP synchronisiert und weicht sie mehr als
+// 2 Minuten von der Uhr des Handys/Tablets ab, wird sie über `sudo date -s` gestellt (sudoers-Regel vom Installer).
+let lastTimeFix = 0;
+const run = (cmd, args) => new Promise((resolve) => execFile(cmd, args, { timeout: 5000 }, (err, out) => resolve(err ? null : String(out).trim())));
+async function syncTimeFromClient(clientNow) {
+  const diff = clientNow - Date.now();
+  const result = { serverNow: Date.now(), diffSeconds: Math.round(diff / 1000), adjusted: false };
+  if (env.TIME_FROM_CLIENTS !== '1' || Math.abs(diff) < 120_000) return result;
+  if (!Number.isFinite(clientNow) || clientNow < Date.UTC(2024, 0, 1) || clientNow > Date.UTC(2100, 0, 1)) return result;
+  if (Date.now() - lastTimeFix < 10 * 60_000) return result;
+  if ((await run('timedatectl', ['show', '-p', 'NTPSynchronized', '--value'])) === 'yes') return result;
+  lastTimeFix = Date.now();
+  const ok = (await run('sudo', ['-n', '/usr/bin/date', '-s', '@' + Math.round(clientNow / 1000)])) !== null;
+  console.log(`Uhrzeit ${ok ? 'gestellt' : 'NICHT gestellt'} (Abweichung ${result.diffSeconds} s)`);
+  return { ...result, adjusted: ok, serverNow: Date.now() };
+}
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   const { pathname } = url;
@@ -142,6 +161,10 @@ const server = http.createServer(async (req, res) => {
 
     if (pathname.startsWith('/api/')) {
       if (pathname !== '/api/health' && !pinOk(req)) return send(res, 401, { error: 'PIN erforderlich' });
+      if (pathname === '/api/time' && req.method === 'POST') {
+        const body = await readBody(req);
+        return send(res, 200, await syncTimeFromClient(Number(body.now)));
+      }
       const body = ['POST', 'PUT', 'PATCH'].includes(req.method) ? await readBody(req) : {};
       const result = await core.handle(req.method, pathname, body, Object.fromEntries(url.searchParams));
       return send(res, 200, pathname === '/api/health' ? { ...result, pinRequired: Boolean(PIN) } : result);

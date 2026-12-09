@@ -1,0 +1,162 @@
+#!/usr/bin/env bash
+# SumUp-Kasse auf dem Raspberry Pi installieren (Raspberry Pi OS Bookworm/Trixie, 64 oder 32 Bit)
+#
+#   sudo ./pi/install.sh                              Kasse installieren bzw. aktualisieren
+#   sudo ./pi/install.sh --hotspot "Kasse" "geheim123"  zusätzlich eigenes WLAN (Pi = 10.42.0.1)
+#   sudo ./pi/install.sh --port 8080                  anderer Port (Standard 3000)
+#
+# Danach läuft die Kasse als Dienst „sumup-kasse“ und startet bei jedem Einschalten von selbst.
+set -euo pipefail
+
+if [ "$(id -u)" -ne 0 ]; then echo "Bitte mit sudo starten: sudo $0 $*"; exit 1; fi
+
+SRC="$(cd "$(dirname "$0")/.." && pwd)"
+APP=/opt/sumup-kasse
+DATA=/var/lib/sumup-kasse
+ENVF=/etc/sumup-kasse.env
+PORT=3000
+HOTSPOT_SSID=""
+HOTSPOT_PASS=""
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --hotspot) HOTSPOT_SSID="${2:-}"; HOTSPOT_PASS="${3:-}"; shift 3 || true ;;
+    --port) PORT="${2:-3000}"; shift 2 ;;
+    *) echo "Unbekannte Option: $1"; exit 1 ;;
+  esac
+done
+
+echo "==> Pakete installieren (Node.js, rsync, fake-hwclock)"
+apt-get update -qq
+apt-get install -y -qq nodejs rsync fake-hwclock >/dev/null
+NODE_MAJOR=$(node -p 'process.versions.node.split(".")[0]')
+if [ "$NODE_MAJOR" -lt 18 ]; then
+  echo "Node.js $NODE_MAJOR ist zu alt (mindestens 18 nötig). Bitte Raspberry Pi OS Bookworm oder neuer verwenden."
+  exit 1
+fi
+echo "    Node.js $(node -v)"
+
+echo "==> Benutzer und Ordner"
+id kasse >/dev/null 2>&1 || useradd --system --home "$DATA" --shell /usr/sbin/nologin kasse
+mkdir -p "$APP" "$DATA/backups"
+rsync -a --delete --exclude .git --exclude android --exclude data --exclude .env --exclude node_modules "$SRC/" "$APP/"
+chmod +x "$APP/pi/"*.sh
+chown -R root:root "$APP"
+# Vorhandene Daten aus einem Testlauf im Projektordner übernehmen
+if [ -f "$SRC/data/db.json" ] && [ ! -f "$DATA/db.json" ]; then
+  cp "$SRC/data/db.json" "$DATA/db.json"; echo "    Vorhandene Daten aus $SRC/data übernommen"
+fi
+chown -R kasse:kasse "$DATA"
+chmod 750 "$DATA"
+
+echo "==> Konfiguration $ENVF"
+if [ ! -f "$ENVF" ]; then
+  cp "$SRC/.env.example" "$ENVF"
+  echo "    neu angelegt – SumUp-Daten und POS_PIN bitte dort eintragen"
+fi
+setval() { # Schlüssel in der .env setzen oder ergänzen
+  if grep -qE "^#?\s*$1=" "$ENVF"; then sed -i -E "s|^#?\s*$1=.*|$1=$2|" "$ENVF"; else echo "$1=$2" >> "$ENVF"; fi
+}
+setval DATA_DIR "$DATA"
+setval PORT "$PORT"
+setval TIME_FROM_CLIENTS 1
+chown root:kasse "$ENVF"
+chmod 640 "$ENVF"
+
+echo "==> Uhrzeit: Pi ohne Internet übernimmt die Uhrzeit vom Kassengerät"
+echo 'kasse ALL=(root) NOPASSWD: /usr/bin/date -s *' > /etc/sudoers.d/sumup-kasse
+chmod 440 /etc/sudoers.d/sumup-kasse
+visudo -cf /etc/sudoers.d/sumup-kasse >/dev/null
+
+echo "==> Dienste einrichten"
+cat > /etc/systemd/system/sumup-kasse.service <<UNIT
+[Unit]
+Description=SumUp-Kasse
+After=network-online.target time-sync.target
+Wants=network-online.target
+
+[Service]
+User=kasse
+Group=kasse
+WorkingDirectory=$APP
+EnvironmentFile=$ENVF
+ExecStart=/usr/bin/env node $APP/server.js
+Restart=always
+RestartSec=3
+# sudo für das Stellen der Uhrzeit braucht neue Rechte
+NoNewPrivileges=no
+ProtectSystem=full
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=$DATA
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+
+cat > /etc/systemd/system/sumup-kasse-backup.service <<UNIT
+[Unit]
+Description=Sicherung der Kassendaten
+
+[Service]
+Type=oneshot
+User=kasse
+Environment=DATA_DIR=$DATA
+ExecStart=$APP/pi/backup.sh
+UNIT
+
+cat > /etc/systemd/system/sumup-kasse-backup.timer <<UNIT
+[Unit]
+Description=Kassendaten alle 15 Minuten sichern
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=15min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+UNIT
+
+systemctl daemon-reload
+systemctl enable --now sumup-kasse.service sumup-kasse-backup.timer >/dev/null
+systemctl restart sumup-kasse.service
+
+if [ -n "$HOTSPOT_SSID" ]; then
+  echo "==> Eigenes WLAN „$HOTSPOT_SSID“"
+  if ! command -v nmcli >/dev/null; then
+    echo "    NetworkManager fehlt – Hotspot übersprungen (nur ab Raspberry Pi OS Bookworm)."
+  elif [ "${#HOTSPOT_PASS}" -lt 8 ]; then
+    echo "    WLAN-Passwort muss mindestens 8 Zeichen haben – Hotspot übersprungen."
+  else
+    echo "    Achtung: Ist der Pi gerade per WLAN verbunden (z. B. SSH), bricht diese Verbindung jetzt ab."
+    nmcli connection delete Kasse-Hotspot >/dev/null 2>&1 || true
+    nmcli connection add type wifi ifname wlan0 con-name Kasse-Hotspot autoconnect yes \
+      connection.autoconnect-priority 100 ssid "$HOTSPOT_SSID" \
+      802-11-wireless.mode ap 802-11-wireless.band bg \
+      ipv4.method shared ipv4.addresses 10.42.0.1/24 \
+      wifi-sec.key-mgmt wpa-psk wifi-sec.psk "$HOTSPOT_PASS" >/dev/null
+    nmcli connection up Kasse-Hotspot >/dev/null || echo "    Hotspot konnte nicht gestartet werden (siehe: nmcli connection show)"
+  fi
+fi
+
+sleep 2
+echo
+if systemctl is-active --quiet sumup-kasse; then
+  echo "Fertig – die Kasse läuft."
+else
+  echo "Der Dienst läuft nicht. Fehler anzeigen: journalctl -u sumup-kasse -n 50"
+  exit 1
+fi
+echo
+echo "Adressen (im selben Netz öffnen):"
+for ip in $(hostname -I); do
+  case "$ip" in *:*) continue ;; esac
+  echo "  Kasse:  http://$ip:$PORT"
+  echo "  Bar:    http://$ip:$PORT/#bar"
+done
+echo "  oder:   http://$(hostname).local:$PORT"
+echo
+echo "Einstellungen: sudo nano $ENVF   danach: sudo systemctl restart sumup-kasse"
+echo "Protokoll:     journalctl -u sumup-kasse -f"
+echo "Sicherungen:   $DATA/backups"

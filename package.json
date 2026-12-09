@@ -4,7 +4,7 @@
   "description": "Web-Kasse (PWA) mit SumUp-Solo-Anbindung über die SumUp Cloud API",
   "type": "module",
   "private": true,
-  "engines": { "node": ">=20" },
+  "engines": { "node": ">=18" },
   "scripts": {
     "start": "node server.js",
     "demo": "SUMUP_MOCK=1 node server.js"

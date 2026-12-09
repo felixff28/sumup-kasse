@@ -542,7 +542,7 @@ function remoteApi() {
     if (!r.ok) throw new Error(data.error || `Fehler ${r.status}`);
     return data;
   }
-  return { demo: false, call };
+  return { demo: false, remote: true, call };
 }
 
 // ---------------- Android-App-Brücke ----------------
@@ -2180,6 +2180,8 @@ window.addEventListener('hashchange', applyRoute);
     try { state.cash = await api.call('GET', 'api/cash'); } catch {}
     loadIngredients();
     if (state.health.cardMode === 'cloud' && !state.health.readerId) api.call('GET', 'api/readers').then(loadHealth).catch(() => {});
+    // Pi ohne Internet: Server-Uhr an die Uhr dieses Geräts angleichen
+    if (api.remote) api.call('POST', 'api/time', { now: Date.now() }).catch(() => {});
     if (isKitchen()) applyRoute(); else await resumeSwitch();
   } catch (err) { toast(err.message, true); }
 })();

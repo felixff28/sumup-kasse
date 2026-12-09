@@ -30,6 +30,9 @@ Zwei Wege, umschaltbar in den Einstellungen:
 - Artikelverwaltung, Terminal koppeln/auswählen/entkoppeln, Akku-/Online-Status
 - Optionaler PIN-Schutz, Demo-Modus ohne SumUp-Konto
 
+## Raspberry Pi
+Der Server läuft auf einem Raspberry Pi: `sudo ./pi/install.sh` richtet alles ein (Dienst mit Autostart, Sicherungen alle 15 Minuten, Uhrzeit vom Kassengerät, optional eigenes WLAN mit `--hotspot`). Anleitung: `pi/README.md`.
+
 ## Android-App
 Im Ordner `android/` liegt eine Android-App mit SumUp-SDK: Solo Lite direkt per Bluetooth, läuft allein auf dem Gerät oder verbunden mit diesem Server. Details in `android/README.md`.
 
