@@ -261,6 +261,15 @@ public class MainActivity extends Activity {
                 boolean loggedIn = SumUpAPI.isLoggedIn();
                 o.put("app", true);
                 o.put("version", BuildConfig.VERSION_NAME);
+                o.put("packageName", getPackageName());
+                String k = affiliateKey();
+                if (k != null && k.length() > 8) o.put("affiliateHint", k.substring(0, 6) + "…" + k.substring(k.length() - 4));
+                android.location.LocationManager lm = (android.location.LocationManager) getSystemService(Context.LOCATION_SERVICE);
+                if (lm != null && Build.VERSION.SDK_INT >= 28) o.put("locationOn", lm.isLocationEnabled());
+                org.json.JSONArray missing = new org.json.JSONArray();
+                if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) missing.put("Standort");
+                if (Build.VERSION.SDK_INT >= 31 && checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) missing.put("Bluetooth");
+                o.put("missingPermissions", missing);
                 o.put("loggedIn", loggedIn);
                 o.put("readerConnected", SumUpAPI.isCardReaderConnected());
                 String key = affiliateKey();
@@ -283,8 +292,18 @@ public class MainActivity extends Activity {
                     Toast.makeText(MainActivity.this, "Bitte zuerst den Affiliate Key eintragen", Toast.LENGTH_LONG).show();
                     return;
                 }
-                SumUpLogin login = SumUpLogin.builder(key).build();
-                SumUpAPI.openLoginActivity(MainActivity.this, login, REQ_LOGIN);
+                try {
+                    SumUpLogin login = SumUpLogin.builder(key.trim()).build();
+                    SumUpAPI.openLoginActivity(MainActivity.this, login, REQ_LOGIN);
+                } catch (Exception e) {
+                    try {
+                        JSONObject r = new JSONObject();
+                        r.put("type", "login");
+                        r.put("resultCode", 4);
+                        r.put("message", "Anmeldung konnte nicht gestartet werden: " + e);
+                        sendToWeb(r);
+                    } catch (Exception ignored) { }
+                }
             });
         }
 

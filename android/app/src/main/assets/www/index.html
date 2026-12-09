@@ -554,7 +554,24 @@ const appWaiters = {};
 window.__androidPosResult = (r) => {
   const w = appWaiters[r?.type];
   if (w) { delete appWaiters[r.type]; w(r); }
+  if (r?.type === 'login') {
+    // Ergebnis der SumUp-Anmeldung sichtbar machen (vorher blieb ein Fehler stumm)
+    state.lastLogin = r;
+    if (r.resultCode === 1) toast('Bei SumUp angemeldet');
+    else if (r.resultCode !== -1 || r.message) toast(`SumUp-Anmeldung fehlgeschlagen: ${sumupResultText(r)}`, true);
+  }
   if (r?.type === 'login' || r?.type === 'reader') { loadHealth().catch(() => {}); if (state.view === 'settings') renderAppSettings(); }
+};
+// Ergebniscodes des SumUp-SDK (SumUpAPI.Response.ResultCode)
+const SUMUP_CODES = {
+  1: 'erfolgreich', 2: 'Zahlung fehlgeschlagen', 3: 'Standort wird benötigt – bitte Standort am Gerät einschalten und der App erlauben',
+  4: 'ungültige Angabe', 5: 'ungültiges Token', 6: 'keine Internetverbindung', 7: 'Berechtigung verweigert (Standort/Bluetooth in den App-Einstellungen erlauben)',
+  8: 'nicht angemeldet', 9: 'doppelte Transaktions-ID', 10: 'Affiliate Key ungültig oder passt nicht zum Paketnamen der App',
+  11: 'bereits angemeldet', 12: 'ungültiger Betrag', 13: 'Android-Version zu alt', 14: 'Kartenleser-Einstellungen deaktiviert', 15: 'Status unbekannt',
+};
+const sumupResultText = (r) => {
+  const t = SUMUP_CODES[r.resultCode] || (r.resultCode === -1 ? 'abgebrochen' : `Code ${r.resultCode}`);
+  return r.message && !t.includes(r.message) ? `${t} (${r.message})` : t;
 };
 const waitApp = (type) => new Promise((resolve) => { appWaiters[type] = resolve; });
 
@@ -2056,7 +2073,12 @@ $('#setNoVat').onchange = () => { $('#vatNoteWrap').hidden = !$('#setNoVat').che
 function renderAppSettings() {
   const x = appInfo();
   $('#appStatus').innerHTML = `SumUp: <b>${x.loggedIn ? `angemeldet${x.merchant ? ` (${esc(x.merchant)})` : ''}` : 'nicht angemeldet'}</b> · Lesegerät: <b>${x.readerConnected ? 'verbunden' : x.savedReader ? `gespeichert (${esc(x.savedReader)})` : 'keins'}</b>`
-    + (x.affiliateSet ? '' : '<br><b style="color:var(--danger)">Affiliate Key fehlt.</b>');
+    + (x.affiliateSet ? '' : '<br><b style="color:var(--danger)">Affiliate Key fehlt – bitte unten eintragen.</b>')
+    + (state.lastLogin && state.lastLogin.resultCode !== 1 ? `<br><b style="color:var(--danger)">Letzte Anmeldung: ${esc(sumupResultText(state.lastLogin))}</b>` : '')
+    + `<div style="margin-top:8px;font-size:13px">Paketname dieser App: <b class="num">${esc(x.packageName || '?')}</b> – genau dieser Name muss im SumUp-Dashboard beim Affiliate Key als App-ID eingetragen sein.`
+    + `${x.affiliateSet ? ` Affiliate Key: <span class="num">${esc(x.affiliateHint || '')}</span>` : ''}`
+    + `${x.locationOn === false ? '<br><b style="color:var(--danger)">Standort ist am Gerät ausgeschaltet – SumUp braucht ihn.</b>' : ''}`
+    + `${x.missingPermissions?.length ? `<br><b style="color:var(--danger)">Fehlende Berechtigungen: ${esc(x.missingPermissions.join(', '))}</b>` : ''}</div>`;
   $('#appLogin').hidden = Boolean(x.loggedIn);
   $('#appLogout').hidden = !x.loggedIn;
   $('#appAffWrap').hidden = Boolean(x.affiliateFromBuild);
@@ -2064,7 +2086,11 @@ function renderAppSettings() {
   $('#appServer').value = x.serverUrl || '';
 }
 if (isApp) {
-  $('#appLogin').onclick = () => AP.login();
+  $('#appLogin').onclick = () => {
+    const x = appInfo();
+    if (!x.affiliateSet) { toast('Bitte zuerst den Affiliate Key eintragen und speichern', true); return $('#appAff').focus(); }
+    AP.login();
+  };
   $('#appLogout').onclick = async () => { if (await askConfirm('Bei SumUp abmelden?', 'Abmelden')) { closeSheet(); AP.logout(); renderAppSettings(); loadHealth(); } };
   $('#appReader').onclick = () => AP.readerSettings();
   $('#appRefresh').onclick = () => { renderAppSettings(); loadHealth(); };
