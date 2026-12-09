@@ -549,10 +549,10 @@ textarea.input{height:auto;padding:10px 12px;min-height:70px;resize:vertical}
 
         <h2 class="sec">Helfer, Wertmarken & Trinkgeld</h2>
         <div class="panel">
-          <label class="f" style="margin-top:0"><span>Wertmarke</span><select class="input" id="vMode"><option value="drink">1 Marke = 1 Getränk (egal welches)</option><option value="value">Marke mit festem Betrag</option></select></label>
+          <label class="f" style="margin-top:0"><span>Wertmarke</span><select class="input" id="vMode"><option value="off">Keine Wertmarken (Knopf ausblenden)</option><option value="drink">1 Marke = 1 Getränk (egal welches)</option><option value="value">Marke mit festem Betrag</option></select></label>
           <label class="f" id="vValWrap"><span>Wert einer Marke</span><input class="input num" id="vValue" inputmode="decimal" placeholder="3,00"></label>
           <label class="row" style="margin:12px 0 0"><input type="checkbox" id="tipPrompt" style="width:20px;height:20px"> Vor Kartenzahlung nach Trinkgeld fragen</label>
-          <p class="hint" style="margin-bottom:0">Helfergetränke und Wertmarken bucht ihr im Bon über „👤 Helfergetränk“ bzw. „🎟 Wertmarke“. Sie zählen beim Zutatenverbrauch mit, aber nicht als Umsatz; Pfand wird normal berechnet. Bei Barzahlung gibt es „Stimmt so“ (Rest als Trinkgeld) und „Rest mit Karte“.</p>
+          <p class="hint" style="margin-bottom:0">Helfergetränke und Wertmarken bucht ihr im Bon über „👤 Helfergetränk“ bzw. „🎟 Wertmarke“ (bei „Keine Wertmarken“ ist der Knopf ausgeblendet). Sie zählen beim Zutatenverbrauch mit, aber nicht als Umsatz; Pfand wird normal berechnet. Bei Barzahlung gibt es „Stimmt so“ (Rest als Trinkgeld) und „Rest mit Karte“.</p>
         </div>
 
         <h2 class="sec">Preistafel für Gäste</h2>
@@ -935,7 +935,8 @@ function syncCart() {
     l.qty = Math.min(l.qty, Math.max(0, have[pid] || 0));
     have[pid] = (have[pid] || 0) - l.qty;
   }
-  state.cart = state.cart.filter((l) => l.qty > 0);
+  const vOff = voucherCfg(state.settings).mode === 'off';
+  state.cart = state.cart.filter((l) => l.qty > 0 && !(vOff && (l.voucher || l.voucherFor)));
 }
 function renderCart() {
   syncCart();
@@ -970,6 +971,7 @@ function renderCart() {
   $('#total').previousElementSibling.textContent = total < 0 ? 'Auszahlung' : 'Summe';
   $('#cartBar').classList.toggle('hidden', !count);
   $('#cartExtra').hidden = !state.cart.some((l) => l.productId);
+  $('#btnVoucher').hidden = voucherCfg(state.settings).mode === 'off';
   $('#kNote').hidden = !state.cart.some((l) => l.productId && state.products.find((p) => p.id === l.productId)?.kitchen);
   $('#cartCount').textContent = count;
   $('#cartBarTotal').textContent = eur(total);
@@ -2701,7 +2703,7 @@ async function loadSettings() {
   const hh = state.settings.happyHour || {};
   $('#hhOn').checked = Boolean(hh.enabled); $('#hhFrom').value = hh.from || '17:00'; $('#hhTo').value = hh.to || '19:00';
   const vc = voucherCfg(state.settings);
-  $('#vMode').value = vc.mode; $('#vValue').value = vc.value ? (vc.value / 100).toFixed(2).replace('.', ',') : ''; $('#vValWrap').hidden = vc.mode !== 'value';
+  $('#vMode').value = vc.mode; $('#vValue').value = vc.value ? (vc.value / 100).toFixed(2).replace('.', ',') : ''; $('#vValWrap').style.display = vc.mode === 'value' ? '' : 'none';
   $('#tipPrompt').checked = Boolean(state.settings.tipPrompt);
   $('#kDemoHint').hidden = !api.demo;
   $('#setNoVat').checked = noVat();
@@ -2781,7 +2783,7 @@ async function saveExtra(body) {
   catch (err) { toast(err.message, true); loadSettings(); }
 }
 $('#hhOn').onchange = $('#hhFrom').onchange = $('#hhTo').onchange = () => saveExtra({ happyHour: { enabled: $('#hhOn').checked, from: $('#hhFrom').value, to: $('#hhTo').value } });
-$('#vMode').onchange = () => { $('#vValWrap').hidden = $('#vMode').value !== 'value'; saveExtra({ voucher: { mode: $('#vMode').value, value: parseMoney($('#vValue').value || '0') || undefined } }); };
+$('#vMode').onchange = () => { $('#vValWrap').style.display = $('#vMode').value === 'value' ? '' : 'none'; saveExtra({ voucher: { mode: $('#vMode').value, value: parseMoney($('#vValue').value || '0') || undefined } }); };
 $('#vValue').onchange = () => saveExtra({ voucher: { mode: $('#vMode').value, value: parseMoney($('#vValue').value) } });
 $('#tipPrompt').onchange = () => saveExtra({ tipPrompt: $('#tipPrompt').checked });
 $('#bOpen').onclick = () => { location.hash = 'preise'; };

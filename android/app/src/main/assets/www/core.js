@@ -88,7 +88,7 @@ export function priceOf(p, hhActive) {
   return hhActive && Number.isFinite(p.hhPrice) && p.hhPrice >= 0 && p.hhPrice < p.price ? p.hhPrice : p.price;
 }
 // Wertmarken: 'drink' = 1 Marke = 1 Getränk beliebig, 'value' = fester Betrag je Marke
-export const voucherCfg = (s) => ({ mode: s?.voucher?.mode === 'value' ? 'value' : 'drink', value: Math.max(0, Math.round(Number(s?.voucher?.value) || 0)) });
+export const voucherCfg = (s) => ({ mode: ['value', 'off'].includes(s?.voucher?.mode) ? s.voucher.mode : 'drink', value: Math.max(0, Math.round(Number(s?.voucher?.value) || 0)) });
 
 // Payment Switch: öffnet die SumUp-App mit dem Betrag; die App ruft danach returnUrl auf.
 // iOS nutzt amount/callbacksuccess/callbackfail, Android total/app-id/callback – wir senden beides.
@@ -275,6 +275,7 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
         return [{ kind: 'depositDonate', depositId: d.id, name: 'Pfandspende', price: 0, vat: 0, qty, donation: d.amount }];
       }
       // Helfergetränk bzw. Wertmarke für ein bestimmtes Getränk: Getränk wird gratis (Verbrauch zählt trotzdem)
+      if ((it.voucherFor || it.voucher) && voucherCfg(db.settings).mode === 'off') throw httpError(400, 'Wertmarken sind in den Einstellungen deaktiviert');
       if (it.helper || it.voucherFor) {
         const p = findProduct(it.helper || it.voucherFor);
         const kind = it.helper ? 'helper' : 'voucher';
@@ -600,7 +601,7 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
         }
         if (body.voucher) {
           const v = Math.round(Number(body.voucher.value));
-          db.settings.voucher = { mode: body.voucher.mode === 'value' ? 'value' : 'drink',
+          db.settings.voucher = { mode: ['value', 'off'].includes(body.voucher.mode) ? body.voucher.mode : 'drink',
             value: Number.isFinite(v) && v > 0 && v <= 100_000 ? v : db.settings.voucher.value };
         }
         if (body.tipPrompt !== undefined) db.settings.tipPrompt = Boolean(body.tipPrompt);
