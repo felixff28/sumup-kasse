@@ -2,7 +2,7 @@ package de.kasse.app;
 
 import android.app.Application;
 
-import com.sumup.merchant.reader.api.SumUpState;
+import com.sumup.reader.sdk.api.SumUpState;
 
 public class KasseApp extends Application {
     @Override
