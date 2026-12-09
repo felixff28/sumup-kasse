@@ -73,10 +73,27 @@ export function seedDb() {
   };
 }
 
+// Happy Hour: Zeitfenster (Ortszeit), auch über Mitternacht (z. B. 23:00–01:00)
+const hm = (t) => { const m = /^(\d{1,2}):(\d{2})$/.exec(t || ''); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
+export function happyHourActive(hh, date = new Date(), tz) {
+  if (!hh?.enabled) return false;
+  const from = hm(hh.from), to = hm(hh.to);
+  if (from == null || to == null || from === to) return false;
+  const parts = new Intl.DateTimeFormat('en-GB', { hour: 'numeric', minute: 'numeric', hourCycle: 'h23', ...(tz ? { timeZone: tz } : {}) }).formatToParts(date);
+  const now = Number(parts.find((x) => x.type === 'hour').value) % 24 * 60 + Number(parts.find((x) => x.type === 'minute').value);
+  return from < to ? now >= from && now < to : now >= from || now < to;
+}
+// Aktueller Preis eines Artikels (Happy-Hour-Preis, falls aktiv und gesetzt)
+export function priceOf(p, hhActive) {
+  return hhActive && Number.isFinite(p.hhPrice) && p.hhPrice >= 0 && p.hhPrice < p.price ? p.hhPrice : p.price;
+}
+// Wertmarken: 'drink' = 1 Marke = 1 Getränk beliebig, 'value' = fester Betrag je Marke
+export const voucherCfg = (s) => ({ mode: s?.voucher?.mode === 'value' ? 'value' : 'drink', value: Math.max(0, Math.round(Number(s?.voucher?.value) || 0)) });
+
 // Payment Switch: öffnet die SumUp-App mit dem Betrag; die App ruft danach returnUrl auf.
 // iOS nutzt amount/callbacksuccess/callbackfail, Android total/app-id/callback – wir senden beides.
 export function buildSwitchUrl({ affiliateKey, appId }, order, returnUrl, title) {
-  const amount = (order.total / 100).toFixed(2);
+  const amount = ((order.cardAmount ?? order.total) / 100).toFixed(2);
   const cb = `${returnUrl}${returnUrl.includes('?') ? '&' : '?'}sumup-return=1`;
   const params = {
     amount, total: amount, currency: order.currency || 'EUR',
@@ -124,6 +141,9 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
   db.losses ||= [];
   db.invDraft ||= null;
   db.settings.areas ||= ['Bar', 'Lager'];
+  db.settings.happyHour ||= { enabled: false, from: '17:00', to: '19:00' };
+  db.settings.voucher ||= { mode: 'drink', value: 300 };
+  if (db.settings.tipPrompt === undefined) db.settings.tipPrompt = false;
   // Bestehende Zutaten: Kategorie/Karton aus der Beispielliste ergänzen
   for (const g of db.ingredients) {
     if (g.category === undefined) {
@@ -142,6 +162,9 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
     db.settings.depositTypes = DEFAULT_DEPOSITS.map((d) => ({ ...d }));
     for (const p of db.products) if (p.depositId) p.depositId = 'pfand';
   }
+  // Bar- bzw. Kartenanteil einer Bestellung (bei geteilter Zahlung)
+  const cashOf = (o) => (o.method === 'cash' ? o.total : o.cashPart || 0);
+  const cardOf = (o) => (o.method === 'card' ? o.total - (o.cashPart || 0) : 0);
   const depositType = (id) => db.settings.depositTypes.find((d) => d.id === id) || null;
 
   // ---------- Kassenstand (Bargeld in der Schublade) ----------
@@ -152,8 +175,8 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
     return n;
   };
   function cashSummary(c) {
-    const sales = db.orders.filter((o) => o.cashSessionId === c.id && o.method === 'cash' && o.status === 'paid');
-    const salesTotal = sales.reduce((s, o) => s + o.total, 0);
+    const sales = db.orders.filter((o) => o.cashSessionId === c.id && o.status === 'paid' && (o.method === 'cash' || o.cashPart));
+    const salesTotal = sales.reduce((s, o) => s + cashOf(o), 0);
     const ins = c.moves.filter((m) => m.type === 'in').reduce((s, m) => s + m.amount, 0);
     const outs = c.moves.filter((m) => m.type === 'out').reduce((s, m) => s + m.amount, 0);
     const expected = c.opening + salesTotal + ins - outs;
@@ -199,6 +222,11 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
     if (input.color !== undefined) out.color = /^#[0-9a-f]{6}$/i.test(input.color) ? input.color : '#6b6b6b';
     if (input.active !== undefined) out.active = Boolean(input.active);
     if (input.kitchen !== undefined) out.kitchen = Boolean(input.kitchen);
+    if (input.hhPrice !== undefined) {
+      const n = input.hhPrice === null || input.hhPrice === '' ? null : Math.round(Number(input.hhPrice));
+      if (n !== null && (!Number.isFinite(n) || n < 0 || n > 10_000_000)) throw httpError(400, 'Ungültiger Happy-Hour-Preis');
+      out.hhPrice = n;
+    }
     if (input.recipe !== undefined) {
       if (!Array.isArray(input.recipe)) throw httpError(400, 'Rezept ungültig');
       const seen = new Set();
@@ -222,11 +250,13 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
     return db.settings.noVat ? lines.map((l) => ({ ...l, vat: 0 })) : lines;
   }
   function buildLines(items) {
-    return items.flatMap((it) => {
+    const hh = happyHourActive(db.settings.happyHour, new Date(), tz);
+    const lines = items.flatMap((it) => {
       const qty = Math.min(999, Math.max(1, Math.floor(Number(it.qty) || 1)));
       if (it.productId) {
         const p = findProduct(it.productId);
-        const line = { productId: p.id, name: p.name, price: p.price, vat: p.vat, qty, ...(p.kitchen ? { kitchen: true } : {}),
+        const price = priceOf(p, hh);
+        const line = { productId: p.id, name: p.name, price, vat: p.vat, qty, ...(p.kitchen ? { kitchen: true } : {}), ...(price !== p.price ? { happyHour: true, listPrice: p.price } : {}),
           // Rezept zum Zeitpunkt des Verkaufs merken (spätere Rezeptänderungen verfälschen den Verbrauch nicht)
           ...(p.recipe?.length ? { recipe: p.recipe.map((r) => ({ ...r })) } : {}) };
         const d = p.depositId && depositType(p.depositId);
@@ -244,11 +274,37 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
         if (!d) throw httpError(400, 'Unbekannte Pfandart');
         return [{ kind: 'depositDonate', depositId: d.id, name: 'Pfandspende', price: 0, vat: 0, qty, donation: d.amount }];
       }
+      // Helfergetränk bzw. Wertmarke für ein bestimmtes Getränk: Getränk wird gratis (Verbrauch zählt trotzdem)
+      if (it.helper || it.voucherFor) {
+        const p = findProduct(it.helper || it.voucherFor);
+        const kind = it.helper ? 'helper' : 'voucher';
+        return [{ kind, productId: p.id, name: kind === 'helper' ? `Helfergetränk (${p.name})` : `Wertmarke (${p.name})`, price: -priceOf(p, hh), vat: p.vat, qty }];
+      }
+      if (it.voucher) {
+        const v = voucherCfg(db.settings);
+        if (v.mode !== 'value' || !v.value) throw httpError(400, 'Wertmarken mit festem Betrag sind nicht eingerichtet');
+        return [{ kind: 'voucher', name: `Wertmarke à ${(v.value / 100).toFixed(2).replace('.', ',')} €`, price: -v.value, vat: 0, qty, markValue: v.value }];
+      }
+      if (it.tip !== undefined) {
+        const tip = Math.round(Number(it.tip));
+        if (!Number.isFinite(tip) || tip <= 0 || tip > 100_000) throw httpError(400, 'Ungültiges Trinkgeld');
+        return [{ kind: 'tip', name: 'Trinkgeld', price: tip, vat: 0, qty: 1 }];
+      }
       const price = Math.round(Number(it.price));
       if (!Number.isFinite(price) || price <= 0) throw httpError(400, 'Ungültiger Betrag');
       const vat = [0, 7, 19].includes(Number(it.vat)) ? Number(it.vat) : 19;
       return { productId: null, name: String(it.name || 'Freier Betrag').slice(0, 80), price, vat, qty };
     });
+    // Gratis-Getränke nur für Getränke, die auch auf dem Bon stehen
+    const sold = {};
+    for (const l of lines) if (l.productId && !l.kind) sold[l.productId] = (sold[l.productId] || 0) + l.qty;
+    for (const l of lines) if ((l.kind === 'helper' || l.kind === 'voucher') && l.productId) {
+      sold[l.productId] = (sold[l.productId] || 0) - l.qty;
+      if (sold[l.productId] < 0) throw httpError(400, `Mehr Gratis-Getränke als „${l.name.replace(/^.*\(|\)$/g, '')}“ auf dem Bon`);
+    }
+    const goods = lines.filter((l) => !l.kind || l.kind === 'helper' || l.kind === 'voucher').reduce((s, l) => s + l.price * l.qty, 0);
+    if (goods < 0) throw httpError(400, 'Wertmarken sind mehr wert als die Getränke');
+    return lines;
   }
 
   function applyResult(order, r) {
@@ -391,17 +447,22 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
     const sum = (arr) => arr.reduce((s, o) => s + o.total, 0);
     const cash = paid.filter((o) => o.method === 'cash');
     const card = paid.filter((o) => o.method === 'card');
+    let helperQty = 0, helperValue = 0, voucherQty = 0, voucherValue = 0, tips = 0, tipsCash = 0, tipsCard = 0, happyQty = 0, happyDiscount = 0, split = 0;
     const { vat } = orderTotals(paid.flatMap((o) => o.items));
     const top = {};
     let depositIn = 0, depositOut = 0, depositDonated = 0, donatedCups = 0;
-    for (const o of paid) for (const i of o.items) {
+    for (const o of paid) { if (o.cashPart) split++; for (const i of o.items) {
+      if (i.kind === 'helper') { helperQty += i.qty; helperValue += -i.price * i.qty; continue; }
+      if (i.kind === 'voucher') { voucherQty += i.qty; voucherValue += -i.price * i.qty; continue; }
+      if (i.kind === 'tip') { tips += i.price; if (o.method === 'cash') tipsCash += i.price; else tipsCard += i.price; continue; }
+      if (i.happyHour) { happyQty += i.qty; happyDiscount += (i.listPrice - i.price) * i.qty; }
       if (i.kind === 'deposit') { depositIn += i.price * i.qty; continue; }
       if (i.kind === 'depositReturn') { depositOut += -i.price * i.qty; continue; }
       if (i.kind === 'depositDonate') { depositDonated += (i.donation || 0) * i.qty; donatedCups += i.qty; continue; }
       top[i.name] ||= { name: i.name, qty: 0, gross: 0 };
       top[i.name].qty += i.qty;
       top[i.name].gross += i.qty * i.price;
-    }
+    } }
     // Umsatz je Stunde (Ortszeit), lückenlos von der ersten bis zur letzten Stunde mit Verkäufen
     const hourFmt = new Intl.DateTimeFormat('en-GB', { hour: 'numeric', hourCycle: 'h23', timeZone: tz });
     const hourOf = (iso) => Number(hourFmt.formatToParts(new Date(iso)).find((x) => x.type === 'hour').value) % 24;
@@ -411,7 +472,8 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
       const b = (byHour[h] ||= { hour: h, total: 0, count: 0, cash: 0, card: 0 });
       b.total += o.total;
       b.count += 1;
-      b[o.method === 'card' ? 'card' : 'cash'] += o.total;
+      b.cash += cashOf(o);
+      b.card += cardOf(o);
     }
     const hs = Object.keys(byHour).map(Number);
     const hours = [];
@@ -422,8 +484,9 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
       hours,
       count: paid.length,
       total: sum(paid),
-      cash: sum(cash),
-      card: sum(card),
+      cash: paid.reduce((s, o) => s + cashOf(o), 0),
+      card: paid.reduce((s, o) => s + cardOf(o), 0),
+      helperQty, helperValue, voucherQty, voucherValue, tips, tipsCash, tipsCard, happyQty, happyDiscount, split,
       cashCount: cash.length,
       cardCount: card.length,
       average: paid.length ? Math.round(sum(paid) / paid.length) : 0,
@@ -483,6 +546,8 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
       average: count ? Math.round(total / count) : 0,
       depositIn: sum('depositIn'), depositOut: sum('depositOut'),
       depositDonated: sum('depositDonated'), donatedCups: sum('donatedCups'),
+      helperQty: sum('helperQty'), helperValue: sum('helperValue'), voucherQty: sum('voucherQty'), voucherValue: sum('voucherValue'),
+      tips: sum('tips'), tipsCash: sum('tipsCash'), tipsCard: sum('tipsCard'), happyQty: sum('happyQty'), happyDiscount: sum('happyDiscount'), split: sum('split'),
       cupsIssued, cupsReturned, cupsOpen: cupsIssued - cupsReturned,
       voided: sum('voided'), failed: sum('failed'),
       vat: Object.values(vat).sort((a, b) => b.rate - a.rate),
@@ -527,6 +592,18 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
           db.settings.areas = a;
           for (const g of db.ingredients) if (g.areas) { g.areas = g.areas.filter((x) => a.includes(x)); if (!g.areas.length) g.areas = null; }
         }
+        if (body.happyHour) {
+          const t = (v, d) => (/^([01]?\d|2[0-3]):[0-5]\d$/.test(v || '') ? v.padStart(5, '0') : d);
+          const cur = db.settings.happyHour;
+          db.settings.happyHour = { enabled: body.happyHour.enabled !== undefined ? Boolean(body.happyHour.enabled) : cur.enabled,
+            from: t(body.happyHour.from, cur.from), to: t(body.happyHour.to, cur.to) };
+        }
+        if (body.voucher) {
+          const v = Math.round(Number(body.voucher.value));
+          db.settings.voucher = { mode: body.voucher.mode === 'value' ? 'value' : 'drink',
+            value: Number.isFinite(v) && v > 0 && v <= 100_000 ? v : db.settings.voucher.value };
+        }
+        if (body.tipPrompt !== undefined) db.settings.tipPrompt = Boolean(body.tipPrompt);
         if (body.vatNote !== undefined) db.settings.vatNote = String(body.vatNote).slice(0, 200);
         if (Array.isArray(body.depositTypes)) {
           const list = body.depositTypes.slice(0, 30).map((d) => {
@@ -586,6 +663,12 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
         const { total, vat } = orderTotals(items);
         const methodType = body.method === 'card' ? 'card' : 'cash';
         if (methodType === 'card' && total <= 0) throw httpError(400, 'Kartenzahlung nur bei positivem Betrag möglich – Pfand bitte bar auszahlen');
+        // Geteilte Zahlung: ein Teil bar, der Rest mit Karte
+        let cashPart = 0;
+        if (methodType === 'card' && body.cashPart) {
+          cashPart = Math.round(Number(body.cashPart));
+          if (!Number.isFinite(cashPart) || cashPart <= 0 || total - cashPart < 100) throw httpError(400, 'Für die Karte muss mindestens 1,00 € übrig bleiben');
+        }
         const order = {
           id: uid('o'),
           number: ++db.seq,
@@ -596,7 +679,9 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
           currency: db.settings.currency,
           method: methodType,
           status: 'pending',
+          ...(cashPart ? { cashPart, cardAmount: total - cashPart } : {}),
         };
+        if (cashPart) { const cs = openSession(); if (cs) order.cashSessionId = cs.id; }
         // Küche: Bestellung erscheint auf dem Küchen-Tablet, sobald sie bezahlt ist
         if (items.some((i) => i.kitchen)) {
           order.kitchen = { status: 'new', done: [], note: String(body.kitchenNote || '').trim().slice(0, 200) };

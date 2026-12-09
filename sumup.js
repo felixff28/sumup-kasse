@@ -63,7 +63,7 @@ export function createSumUpPayments({ apiKey, merchantCode, affiliateKey, appId,
 
     async startCheckout({ order, readerId, description }) {
       const body = {
-        total_amount: { currency, minor_unit: 2, value: order.total },
+        total_amount: { currency, minor_unit: 2, value: order.cardAmount ?? order.total },
         description,
       };
       if (affiliateKey && appId) {

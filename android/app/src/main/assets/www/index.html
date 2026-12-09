@@ -165,6 +165,42 @@ body.kitchen-mode #kitchen{display:block}
 .pickup b{display:block;font-size:44px;letter-spacing:-.02em;line-height:1.1}
 body.novat .vat-only{display:none!important}
 .tile.has-q .n{padding-right:24px}
+.tile .old{text-decoration:line-through;opacity:.6;font-size:12px;margin-right:5px}
+.tile.hh .p{color:var(--accent);font-weight:700}
+.tile.out{opacity:.55}
+.tile.out .n::after{content:" · leer?";font-size:11px;color:var(--danger);font-weight:700}
+.hh-banner{margin:0 0 10px;padding:9px 14px;border-radius:12px;background:var(--accent);color:#fff;font-weight:700;font-size:14px}
+.cart-extra{display:flex;gap:8px;margin:0 0 8px}
+.cart-extra .ghost{flex:1;border:1px solid var(--line);border-radius:10px;padding:8px 6px;font-size:13px}
+.line.free .amt{color:var(--accent)}
+.fr-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+.fr-row .qty button{width:40px;height:40px}
+.tipgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
+.tipgrid button{height:56px;border-radius:12px;border:1px solid var(--line);background:var(--surface);font-weight:700;font-size:16px}
+.tipgrid button small{display:block;font-weight:500;font-size:12px;color:var(--muted)}
+/* Preistafel */
+#board{display:none;min-height:100dvh;background:#1d1b18;color:#f4efe6;padding:calc(24px + env(safe-area-inset-top)) 4vw 28px}
+body.board-mode #app,body.board-mode #toast{display:none}
+body.board-mode #board{display:block}
+.b-head{display:flex;justify-content:space-between;align-items:baseline;gap:16px;flex-wrap:wrap;margin-bottom:2vh}
+.b-head h1{font-size:clamp(28px,5vw,64px);margin:0;letter-spacing:-.02em}
+.b-clock{font-size:clamp(18px,2.4vw,32px);opacity:.7}
+.b-hh{background:var(--accent);color:#fff;border-radius:16px;padding:1.2vh 2vw;font-size:clamp(18px,2.6vw,36px);font-weight:800;margin-bottom:2.4vh}
+.b-cols{columns:2 380px;column-gap:5vw}
+.b-cat{break-inside:avoid;margin-bottom:3vh}
+.b-cat h2{font-size:clamp(16px,1.8vw,26px);text-transform:uppercase;letter-spacing:.12em;opacity:.6;margin:0 0 1vh;border-bottom:1px solid #4a453e;padding-bottom:.6vh}
+.b-item{display:flex;align-items:baseline;gap:12px;font-size:clamp(20px,2.8vw,42px);padding:.5vh 0}
+.b-item .nm{font-weight:700}
+.b-item .dots{flex:1;border-bottom:2px dotted #5a544b;transform:translateY(-.3em)}
+.b-item .pr{font-weight:800;white-space:nowrap}
+.b-item .pr s{opacity:.5;font-weight:500;font-size:.7em;margin-right:.4em}
+.b-item.hh .pr{color:#ffb38a}
+.b-item.out .nm,.b-item.out .pr{text-decoration:line-through;opacity:.4}
+.b-item.out .dots{opacity:.3}
+.b-item .tag{font-size:.5em;font-weight:800;background:#c8553d;color:#fff;border-radius:8px;padding:.15em .5em;text-decoration:none;opacity:1}
+.b-foot{margin-top:2vh;font-size:clamp(15px,1.8vw,24px);opacity:.7}
+#bBack{position:fixed;right:10px;bottom:10px;opacity:.25;background:none;border:1px solid #666;color:#ccc;border-radius:8px;padding:6px 10px}
+#bBack:hover,#bBack:focus{opacity:1}
 .tile .dep{font-size:11px;color:var(--muted);font-weight:600;margin-top:2px}
 .line.ret .nm,.line.ret .amt{color:var(--accent)}
 .ghost.don-t{padding:6px 0;font-size:13px;color:#b0405a}
@@ -342,6 +378,7 @@ textarea.input{height:auto;padding:10px 12px;min-height:70px;resize:vertical}
       <div class="pos">
         <div class="catalog">
           <div class="cats" id="cats"></div>
+          <div class="hh-banner" id="hhBanner" hidden></div>
           <div class="grid" id="grid"></div>
         </div>
         <div class="scrim" id="scrim"></div>
@@ -356,6 +393,7 @@ textarea.input{height:auto;padding:10px 12px;min-height:70px;resize:vertical}
           <ul class="lines" id="lines"></ul>
           <div class="cart-foot">
             <input class="knote" id="kNote" placeholder="Notiz für die Bar (optional)" maxlength="200" hidden>
+            <div class="cart-extra" id="cartExtra" hidden><button class="ghost" id="btnHelper">👤 Helfergetränk</button><button class="ghost" id="btnVoucher">🎟 Wertmarke</button></div>
             <div class="total-row"><span>Summe</span><strong class="num" id="total">0,00 €</strong></div>
             <div class="vat-note num" id="vatNote"></div>
             <div class="pay">
@@ -499,6 +537,30 @@ textarea.input{height:auto;padding:10px 12px;min-height:70px;resize:vertical}
         </div>
         </div>
 
+        <h2 class="sec">Happy Hour</h2>
+        <div class="panel">
+          <label class="row" style="margin:0 0 10px"><input type="checkbox" id="hhOn" style="width:20px;height:20px"> Happy Hour aktiv</label>
+          <div class="row">
+            <label class="f" style="flex:1;margin:0"><span>von</span><input class="input num" type="time" id="hhFrom"></label>
+            <label class="f" style="flex:1;margin:0"><span>bis</span><input class="input num" type="time" id="hhTo"></label>
+          </div>
+          <p class="hint" style="margin-bottom:0" id="hhHint">Den Happy-Hour-Preis legst du je Artikel fest (Artikel bearbeiten). Artikel ohne Happy-Hour-Preis bleiben gleich. Gilt jeden Tag im Zeitfenster.</p>
+        </div>
+
+        <h2 class="sec">Helfer, Wertmarken & Trinkgeld</h2>
+        <div class="panel">
+          <label class="f" style="margin-top:0"><span>Wertmarke</span><select class="input" id="vMode"><option value="drink">1 Marke = 1 Getränk (egal welches)</option><option value="value">Marke mit festem Betrag</option></select></label>
+          <label class="f" id="vValWrap"><span>Wert einer Marke</span><input class="input num" id="vValue" inputmode="decimal" placeholder="3,00"></label>
+          <label class="row" style="margin:12px 0 0"><input type="checkbox" id="tipPrompt" style="width:20px;height:20px"> Vor Kartenzahlung nach Trinkgeld fragen</label>
+          <p class="hint" style="margin-bottom:0">Helfergetränke und Wertmarken bucht ihr im Bon über „👤 Helfergetränk“ bzw. „🎟 Wertmarke“. Sie zählen beim Zutatenverbrauch mit, aber nicht als Umsatz; Pfand wird normal berechnet. Bei Barzahlung gibt es „Stimmt so“ (Rest als Trinkgeld) und „Rest mit Karte“.</p>
+        </div>
+
+        <h2 class="sec">Preistafel für Gäste</h2>
+        <div class="panel">
+          <p class="hint" style="margin-top:0">Große Preisliste für ein Tablet oder einen Fernseher am Stand. Zeigt Happy-Hour-Preise und streicht Cocktails durch, deren Zutaten laut Bestand leer sind.</p>
+          <div class="row" style="flex-wrap:wrap"><input class="input num" id="bUrl" readonly style="flex:1;min-width:200px;font-size:14px"><button class="btn sm primary" id="bOpen">Preistafel öffnen</button></div>
+        </div>
+
         <h2 class="sec">Bar-Display</h2>
         <div class="panel">
           <p class="hint" style="margin-top:0">Öffne diese Adresse im Browser des Tablets an der Bar. Es zeigt jedes bezahlte Getränk, bei dem „Geht an die Bar“ aktiv ist, als eigene Karte.</p>
@@ -555,6 +617,14 @@ textarea.input{height:auto;padding:10px 12px;min-height:70px;resize:vertical}
   <div class="k-grid" id="kGrid"></div>
 </div>
 
+<div id="board">
+  <div class="b-head"><h1 id="bTitle"></h1><span class="b-clock num" id="bClock"></span></div>
+  <div class="b-hh" id="bHH" hidden></div>
+  <div class="b-cols" id="bList"></div>
+  <div class="b-foot" id="bFoot"></div>
+  <button id="bBack">Zur Kasse</button>
+</div>
+
 <div id="invScreen">
   <header class="k-top">
     <div><b>Inventur</b><span class="cnt" id="invMeta"></span></div>
@@ -579,7 +649,7 @@ textarea.input{height:auto;padding:10px 12px;min-height:70px;resize:vertical}
 <div id="toast"></div>
 
 <script type="module">
-import { createCore, seedDb, createMockPayments, depositLabel } from './core.js';
+import { createCore, seedDb, createMockPayments, depositLabel, happyHourActive, priceOf, voucherCfg } from './core.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -786,7 +856,24 @@ async function loadHealth() {
 // ---------------- Kasse ----------------
 async function loadProducts() { state.products = await api.call('GET', 'api/products'); renderCatalog(); }
 
+// Happy Hour & „leer“ (laut Zutatenbestand)
+const hhNow = () => happyHourActive(state.settings.happyHour);
+const curPrice = (p) => priceOf(p, hhNow());
+const ingById = (id) => (state.ingredients || []).find((g) => g.id === id);
+function isOut(p) {
+  return (p.recipe || []).some((r) => { const g = ingById(r.ingredientId); return g && g.remaining != null && g.remaining < r.amount; });
+}
+function renderHHBanner() {
+  const hh = state.settings.happyHour;
+  const on = hhNow() && state.products.some((p) => p.active !== false && curPrice(p) !== p.price);
+  $('#hhBanner').hidden = !on;
+  if (on) $('#hhBanner').textContent = `🍹 Happy Hour bis ${hh.to} Uhr – Sonderpreise aktiv`;
+}
+let hhLast = null;
+setInterval(() => { const h = hhNow(); if (h !== hhLast) { hhLast = h; renderCatalog(); renderCart(); } }, 20000);
 function renderCatalog() {
+  hhLast = hhNow();
+  renderHHBanner();
   const active = state.products.filter((p) => p.active !== false);
   const cats = ['Alle', ...new Set([...active.map((p) => p.category || 'Sonstiges'), ...(depTypes().length ? ['Pfand'] : [])])];
   if (!cats.includes(state.cat)) state.cat = 'Alle';
@@ -801,9 +888,10 @@ function renderCatalog() {
     }).join('') : '');
   $('#grid').innerHTML = shown.map((p) => {
     const q = qtyOf(p.id);
-    return `<button class="tile ${q ? 'has-q' : ''}" data-id="${p.id}" style="--c:${esc(p.color)}">
+    const cp = curPrice(p);
+    return `<button class="tile ${q ? 'has-q' : ''} ${cp !== p.price ? 'hh' : ''} ${isOut(p) ? 'out' : ''}" data-id="${p.id}" style="--c:${esc(p.color)}">
       ${q ? `<span class="q num">${q}</span>` : ''}
-      <span class="n">${esc(p.name)}</span><span><span class="p num">${eur(p.price)}</span>${depOf(p.id) ? `<div class="dep num">+ ${eur(depOf(p.id).amount)} Pfand</div>` : ''}</span></button>`;
+      <span class="n">${esc(p.name)}</span><span>${cp !== p.price ? `<span class="old num">${eur(p.price)}</span>` : ''}<span class="p num">${eur(cp)}</span>${depOf(p.id) ? `<div class="dep num">+ ${eur(depOf(p.id).amount)} Pfand</div>` : ''}</span></button>`;
   }).join('') + `<button class="tile custom" id="customAmount"><span class="n">+ Freier Betrag</span><span class="p">Betrag eintippen</span></button>` + retTiles;
 }
 $('#cats').addEventListener('click', (e) => { const b = e.target.closest('[data-cat]'); if (b) { state.cat = b.dataset.cat; renderCatalog(); } });
@@ -813,14 +901,16 @@ $('#grid').addEventListener('click', (e) => {
   if (r) { addDepositReturn(r.dataset.ret); if (navigator.vibrate) navigator.vibrate(8); return; }
   const t = e.target.closest('.tile[data-id]');
   if (!t) return;
-  addToCart(state.products.find((p) => p.id === t.dataset.id));
+  const p = state.products.find((x) => x.id === t.dataset.id);
+  if (isOut(p)) toast(`Laut Bestand ist eine Zutat für „${p.name}“ leer`, true);
+  addToCart(p);
   if (navigator.vibrate) navigator.vibrate(8);
 });
 
 function addToCart(p, qty = 1) {
   const line = state.cart.find((l) => l.productId === p.id);
   if (line) line.qty += qty;
-  else state.cart.push({ key: p.id, productId: p.id, name: p.name, price: p.price, vat: p.vat, qty });
+  else state.cart.push({ key: p.id, productId: p.id, name: p.name, price: curPrice(p), vat: p.vat, qty });
   renderCart(); renderCatalog();
 }
 function addCustom(price, name, vat) {
@@ -829,14 +919,33 @@ function addCustom(price, name, vat) {
 }
 const cartTotal = () => state.cart.reduce((s, l) => s + lineUnit(l) * l.qty, 0);
 
+// Preise aktualisieren (Happy Hour) und Gratis-Getränke auf die Anzahl im Bon begrenzen
+function syncCart() {
+  const have = {};
+  for (const l of state.cart) if (l.productId) {
+    const p = state.products.find((x) => x.id === l.productId);
+    if (p) l.price = curPrice(p);
+    have[l.productId] = (have[l.productId] || 0) + l.qty;
+  }
+  for (const l of state.cart) {
+    const pid = l.helper || l.voucherFor;
+    if (!pid) continue;
+    const p = state.products.find((x) => x.id === pid);
+    if (p) l.price = -curPrice(p);
+    l.qty = Math.min(l.qty, Math.max(0, have[pid] || 0));
+    have[pid] = (have[pid] || 0) - l.qty;
+  }
+  state.cart = state.cart.filter((l) => l.qty > 0);
+}
 function renderCart() {
+  syncCart();
   const lines = $('#lines');
   if (!state.cart.length) lines.innerHTML = `<li class="empty">Tippe auf einen Artikel,<br>um ihn hinzuzufügen.</li>`;
   else lines.innerHTML = state.cart.map((l) => {
     const d = l.productId ? depOf(l.productId) : null;
     return `
-    <li class="line ${l.depositReturn || l.depositDonate ? 'ret' : ''}" data-key="${esc(l.key)}">
-      <div><div class="nm">${esc(l.name)}</div><div class="sub num">${l.depositDonate ? `Becher zurück · ${eur(l.donation * l.qty)} gespendet` : l.depositReturn ? `${eur(-l.price)} je Stück` : `${eur(l.price)}${d ? ` + ${eur(d.amount)} Pfand` : ''}${noVat() ? '' : ` · ${l.vat} % MwSt`}`}</div></div>
+    <li class="line ${l.depositReturn || l.depositDonate ? 'ret' : ''} ${l.helper || l.voucherFor || l.voucher ? 'free' : ''}" data-key="${esc(l.key)}">
+      <div><div class="nm">${esc(l.name)}</div><div class="sub num">${l.helper ? 'gratis für Helfer' : l.voucherFor ? 'mit Wertmarke bezahlt' : l.voucher ? `${eur(-l.price)} je Marke` : l.depositDonate ? `Becher zurück · ${eur(l.donation * l.qty)} gespendet` : l.depositReturn ? `${eur(-l.price)} je Stück` : `${eur(l.price)}${d ? ` + ${eur(d.amount)} Pfand` : ''}${noVat() ? '' : ` · ${l.vat} % MwSt`}`}</div></div>
       <div class="amt num">${eur(lineUnit(l) * l.qty)}</div>
       <div>${l.depositReturn ? `<button class="ghost don-t" data-don="${esc(l.key)}">♥ ${l.qty > 1 ? '1 Becher ' : ''}spenden</button>`
         : l.depositDonate ? `<button class="ghost don-t" data-don="${esc(l.key)}">↩ ${l.qty > 1 ? '1 Becher ' : ''}doch auszahlen</button>` : ''}</div>
@@ -860,6 +969,7 @@ function renderCart() {
   $('#payCard').disabled = total <= 0;
   $('#total').previousElementSibling.textContent = total < 0 ? 'Auszahlung' : 'Summe';
   $('#cartBar').classList.toggle('hidden', !count);
+  $('#cartExtra').hidden = !state.cart.some((l) => l.productId);
   $('#kNote').hidden = !state.cart.some((l) => l.productId && state.products.find((p) => p.id === l.productId)?.kitchen);
   $('#cartCount').textContent = count;
   $('#cartBarTotal').textContent = eur(total);
@@ -921,6 +1031,7 @@ function openPayoutSheet() {
   openSheet(`<h3>${title}</h3>
     ${total < 0 ? `<div class="hint">An den Gast auszahlen</div><div class="big num">${eur(-total)}</div>`
       : onlyCups ? `<div class="hint">Alle Becher gespendet</div><div class="big num">${eur(donated)}</div>`
+      : state.cart.some((l) => l.helper || l.voucherFor || l.voucher) ? `<p class="hint">Alles über Helfergetränk bzw. Wertmarke bezahlt – nichts zu kassieren.</p>`
       : `<p class="hint">Einkauf und Pfand gleichen sich genau aus.</p>`}
     ${onlyCups && nRet + nDon > 0 ? `<div class="change" style="background:#f6dfe4;color:#9b2f48">
         <span>♥ Davon spenden<br><span style="font-size:13px;font-weight:500">${nDon} von ${nRet + nDon} Becher${nDon ? ` · ${eur(donated)}` : ''}</span></span>
@@ -940,6 +1051,59 @@ function openPayoutSheet() {
     catch (err) { toast(err.message, true); e.target.disabled = false; }
   };
 }
+
+// Helfergetränke & Wertmarken: einzelne Getränke im Bon gratis stellen
+function freeKey(kind, pid) { return (kind === 'helper' ? 'h_' : 'v_') + pid; }
+function openFreeSheet(kind) {
+  syncCart();
+  const v = voucherCfg(state.settings);
+  const title = kind === 'helper' ? '👤 Helfergetränk' : '🎟 Wertmarke';
+  if (kind === 'voucher' && v.mode === 'value') {
+    const line = state.cart.find((l) => l.voucher);
+    const n = line?.qty || 0;
+    openSheet(`<h3>${title}</h3><p class="hint">Jede Marke zieht ${eur(v.value)} vom Bon ab (nicht vom Pfand).</p>
+      <div class="fr-row"><span><b>Marken</b><div class="hint num">${n ? `− ${eur(n * v.value)}` : ''}</div></span>
+      <span class="qty"><button data-m="-1">−</button><span class="num" style="min-width:28px;font-size:20px;text-align:center">${n}</span><button data-m="1">+</button></span></div>
+      <div class="actions"><button class="btn primary" data-x="ok">Fertig</button></div>`);
+    $('#sheet').onclick = (e) => {
+      const m = Number(e.target.closest('[data-m]')?.dataset.m || 0);
+      if (m) {
+        const goods = state.cart.filter((l) => l.productId || l.helper || l.voucherFor).reduce((s, l) => s + l.price * l.qty, 0);
+        const cur = state.cart.find((l) => l.voucher);
+        if (m > 0 && goods - ((cur?.qty || 0) + 1) * v.value < 0) return toast('Mehr Marken als Getränkewert', true);
+        if (cur) cur.qty += m; else if (m > 0) state.cart.push({ key: 'vv', voucher: true, productId: null, name: 'Wertmarke', price: -v.value, vat: 0, qty: 1 });
+        renderCart(); return openFreeSheet(kind);
+      }
+      if (e.target.closest('[data-x=ok]')) closeSheet();
+    };
+    return;
+  }
+  const prods = state.cart.filter((l) => l.productId);
+  const freeOf = (pid) => state.cart.filter((l) => (l.helper || l.voucherFor) === pid).reduce((s, l) => s + l.qty, 0);
+  const mine = (pid) => state.cart.find((l) => l.key === freeKey(kind, pid))?.qty || 0;
+  openSheet(`<h3>${title}</h3><p class="hint">${kind === 'helper' ? 'Tippe auf +, um ein Getränk aus dem Bon für Helfer gratis zu machen.' : 'Tippe auf +, um ein Getränk mit einer Wertmarke zu bezahlen.'} Pfand wird normal berechnet.</p>
+    ${prods.map((l) => `<div class="fr-row"><span><b>${esc(l.name)}</b><div class="hint num">${l.qty} im Bon · ${eur(l.price)}</div></span>
+      <span class="qty"><button data-p="${esc(l.productId)}" data-m="-1">−</button><span class="num" style="min-width:28px;font-size:20px;text-align:center">${mine(l.productId)}</span><button data-p="${esc(l.productId)}" data-m="1">+</button></span></div>`).join('')}
+    <div class="actions"><button class="btn primary" data-x="ok">Fertig</button></div>`);
+  $('#sheet').onclick = (e) => {
+    const b = e.target.closest('[data-p]');
+    if (b) {
+      const pid = b.dataset.p, m = Number(b.dataset.m);
+      const p = state.products.find((x) => x.id === pid);
+      const have = state.cart.filter((l) => l.productId === pid).reduce((s, l) => s + l.qty, 0);
+      const key = freeKey(kind, pid);
+      let line = state.cart.find((l) => l.key === key);
+      if (m > 0 && freeOf(pid) >= have) return toast('Alle Getränke dieser Sorte sind schon gratis', true);
+      if (line) line.qty += m;
+      else if (m > 0) state.cart.push({ key, [kind === 'helper' ? 'helper' : 'voucherFor']: pid, productId: null,
+        name: `${kind === 'helper' ? 'Helfergetränk' : 'Wertmarke'} (${p.name})`, price: -curPrice(p), vat: p.vat, qty: 1 });
+      renderCart(); return openFreeSheet(kind);
+    }
+    if (e.target.closest('[data-x=ok]')) closeSheet();
+  };
+}
+$('#btnHelper').onclick = () => openFreeSheet('helper');
+$('#btnVoucher').onclick = () => openFreeSheet('voucher');
 
 // Freier Betrag (Cent-Eingabe wie am Terminal)
 function openCustomAmount() {
@@ -978,11 +1142,14 @@ const depOf = (productId) => {
 };
 const lineUnit = (l) => l.price + (l.productId ? depOf(l.productId)?.amount || 0 : 0);
 const kitchenNote = () => ($('#kNote').hidden ? '' : $('#kNote').value.trim());
-const orderItems = () => state.cart.map((l) => l.productId ? { productId: l.productId, qty: l.qty }
+const orderItems = (tip) => [...state.cart.map((l) => l.productId ? { productId: l.productId, qty: l.qty }
+  : l.helper ? { helper: l.helper, qty: l.qty }
+  : l.voucherFor ? { voucherFor: l.voucherFor, qty: l.qty }
+  : l.voucher ? { voucher: true, qty: l.qty }
   : l.depositReturn ? { depositReturn: l.depositReturn, qty: l.qty }
   : l.depositDonate ? { depositDonate: l.depositDonate, qty: l.qty }
-  : { name: l.name, price: l.price, vat: l.vat, qty: l.qty });
-function finishSale() { if (state.ingredients.length) setTimeout(loadIngredients, 300); $('#kNote').value = ''; state.cart = []; renderCart(); renderCatalog(); document.body.classList.remove('cart-open'); }
+  : { name: l.name, price: l.price, vat: l.vat, qty: l.qty }), ...(tip > 0 ? [{ tip }] : [])];
+function finishSale() { state.payOpts = null; if (state.ingredients.length) setTimeout(loadIngredients, 300); $('#kNote').value = ''; state.cart = []; renderCart(); renderCatalog(); document.body.classList.remove('cart-open'); }
 
 // Barzahlung
 $('#payCash').onclick = async () => {
@@ -997,12 +1164,17 @@ $('#payCash').onclick = async () => {
     <label class="f"><span>Gegeben</span><input class="input num" id="given" inputmode="decimal" placeholder="${eur(total)}"></label>
     <div class="quick"><button data-v="${total}">Passend</button>${notes.map((n) => `<button data-v="${n}">${eur(n)}</button>`).join('')}</div>
     <div class="change"><span>Rückgeld</span><strong class="num" id="chg">${eur(0)}</strong></div>
+    <div class="row" style="gap:8px;margin-top:10px"><button class="btn sm" style="flex:1" data-x="keep" id="keepBtn" disabled>Stimmt so</button><button class="btn sm" style="flex:1" data-x="split" id="splitBtn" disabled>Rest mit Karte</button></div>
     <div class="actions two"><button class="btn" data-x="cancel">Abbrechen</button><button class="btn cash" data-x="ok">Kassieren</button></div>`);
   const given = $('#given');
   const upd = () => {
     const g = given.value ? parseMoney(given.value) : total;
     const c = g - total;
     $('#chg').textContent = Number.isFinite(c) && c >= 0 ? eur(c) : '–';
+    $('#keepBtn').disabled = !(Number.isFinite(c) && c > 0);
+    $('#keepBtn').textContent = c > 0 ? `Stimmt so (+${eur(c)} Trinkgeld)` : 'Stimmt so';
+    $('#splitBtn').disabled = !(given.value && g > 0 && total - g >= 100);
+    $('#splitBtn').textContent = given.value && g > 0 && total - g >= 100 ? `Rest ${eur(total - g)} mit Karte` : 'Rest mit Karte';
   };
   given.oninput = upd;
   $('#sheet').onclick = async (e) => {
@@ -1010,12 +1182,18 @@ $('#payCash').onclick = async () => {
     if (v) { given.value = (Number(v) / 100).toFixed(2).replace('.', ','); upd(); }
     const x = e.target.closest('[data-x]')?.dataset.x;
     if (x === 'cancel') closeSheet();
-    if (x === 'ok') {
+    if (x === 'split') {
+      const g = parseMoney(given.value);
+      closeSheet();
+      return startCard({ cashPart: g });
+    }
+    if (x === 'ok' || x === 'keep') {
       const g = given.value ? parseMoney(given.value) : total;
       if (!(g >= total)) return toast('Gegebener Betrag ist zu niedrig', true);
+      const tip = x === 'keep' ? g - total : 0;
       e.target.disabled = true;
       try {
-        const order = await api.call('POST', 'api/orders', { items: orderItems(), kitchenNote: kitchenNote(), method: 'cash', cashGiven: g });
+        const order = await api.call('POST', 'api/orders', { items: orderItems(tip), kitchenNote: kitchenNote(), method: 'cash', cashGiven: g });
         finishSale();
         showDone(order);
       } catch (err) { toast(err.message, true); e.target.disabled = false; }
@@ -1024,8 +1202,29 @@ $('#payCash').onclick = async () => {
 };
 
 // Kartenzahlung über SumUp Solo
-$('#payCard').onclick = async () => {
-  const total = cartTotal();
+$('#payCard').onclick = () => startCard({});
+// Trinkgeld-Abfrage (optional) vor der Kartenzahlung
+function startCard(opts) {
+  state.payOpts = opts;
+  if (!state.settings.tipPrompt || opts.tip !== undefined) return cardPay();
+  const base = cartTotal() - (opts.cashPart || 0);
+  const up = Math.ceil((base + 1) / 100) * 100 - base; // aufrunden auf den nächsten vollen Euro
+  const up5 = Math.ceil((base + 1) / 500) * 500 - base;
+  const opt = [[0, 'Kein Trinkgeld', eur(base)], [up, `Aufrunden auf ${eur(base + up)}`, `+${eur(up)}`],
+    ...(up5 !== up ? [[up5, `Aufrunden auf ${eur(base + up5)}`, `+${eur(up5)}`]] : []), [100, '+1,00 €', eur(base + 100)], [200, '+2,00 €', eur(base + 200)]];
+  openSheet(`<h3>Trinkgeld?</h3><div class="hint">Kartenbetrag</div><div class="big num">${eur(base)}</div>
+    <div class="tipgrid">${opt.map(([v, a, b]) => `<button data-tip="${v}">${a}<small class="num">${b}</small></button>`).join('')}</div>
+    <div class="actions"><button class="btn" data-x="cancel">Abbrechen</button></div>`);
+  $('#sheet').onclick = (e) => {
+    const t = e.target.closest('[data-tip]');
+    if (t) { closeSheet(); return startCard({ ...opts, tip: Number(t.dataset.tip) }); }
+    if (e.target.closest('[data-x=cancel]')) { closeSheet(); state.payOpts = null; }
+  };
+}
+const cardBody = () => ({ items: orderItems(state.payOpts?.tip || 0), kitchenNote: kitchenNote(), method: 'card', ...(state.payOpts?.cashPart ? { cashPart: state.payOpts.cashPart } : {}) });
+async function cardPay() {
+  const po = state.payOpts || {};
+  const total = cartTotal() + (po.tip || 0) - (po.cashPart || 0);
   if (!total) return;
   if (isApp) return payApp(total);
   if (state.health?.cardMode === 'switch') return paySwitch(total);
@@ -1035,7 +1234,7 @@ $('#payCard').onclick = async () => {
     <div class="actions"><button class="btn danger" id="cardCancel" disabled>Zahlung abbrechen</button></div></div>`, { dismissable: false });
   let order;
   try {
-    order = await api.call('POST', 'api/orders', { items: orderItems(), kitchenNote: kitchenNote(), method: 'card' });
+    order = await api.call('POST', 'api/orders', { ...cardBody() });
   } catch (err) {
     return showFail(err.message, total);
   }
@@ -1064,7 +1263,10 @@ $('#payCard').onclick = async () => {
 // ---------------- Solo Lite: Übergabe an die SumUp-App (Payment Switch) ----------------
 const isSimulated = () => api.demo || state.health?.mode !== 'live';
 function restoreCart(order) {
-  state.cart = order.items.filter((i) => i.kind !== 'deposit').map((i, n) => i.kind === 'depositReturn'
+  state.cart = order.items.filter((i) => i.kind !== 'deposit' && i.kind !== 'tip').map((i, n) => i.kind === 'helper' || (i.kind === 'voucher' && i.productId)
+    ? { key: freeKey(i.kind, i.productId), [i.kind === 'helper' ? 'helper' : 'voucherFor']: i.productId, productId: null, name: i.name, price: i.price, vat: i.vat, qty: i.qty }
+    : i.kind === 'voucher' ? { key: 'vv', voucher: true, productId: null, name: 'Wertmarke', price: i.price, vat: 0, qty: i.qty }
+    : i.kind === 'depositReturn'
     ? { key: 'r_' + i.depositId, depositReturn: i.depositId, productId: null, name: i.name, price: i.price, vat: i.vat, qty: i.qty }
     : i.kind === 'depositDonate'
     ? { key: 'd_' + i.depositId, depositDonate: i.depositId, productId: null, name: i.name, price: 0, vat: 0, donation: i.donation, qty: i.qty }
@@ -1076,11 +1278,11 @@ async function paySwitch(total) {
     <p class="hint">SumUp-App wird geöffnet …</p></div>`, { dismissable: false });
   let order;
   try {
-    order = await api.call('POST', 'api/orders', { items: orderItems(), kitchenNote: kitchenNote(), method: 'card', returnUrl: location.origin + location.pathname });
+    order = await api.call('POST', 'api/orders', { ...cardBody(), returnUrl: location.origin + location.pathname });
   } catch (err) { return showFail(err.message, total); }
   lsSet(SWITCH_KEY, order.id);
   if (isSimulated()) {
-    openSheet(`<div class="center"><h3>Demo: SumUp-App</h3><div class="big num">${eur(order.total)}</div>
+    openSheet(`<div class="center"><h3>Demo: SumUp-App</h3><div class="big num">${eur(order.cardAmount ?? order.total)}</div>
       <p class="hint">Im echten Betrieb öffnet sich jetzt die SumUp-App und der Kunde zahlt am Solo Lite.</p>
       <div class="actions two"><button class="btn danger" data-s="failed">Abgelehnt</button><button class="btn primary" data-s="success">Bezahlt</button></div></div>`, { dismissable: false });
     $('#sheet').onclick = (e) => {
@@ -1089,7 +1291,7 @@ async function paySwitch(total) {
     };
     return;
   }
-  openSheet(`<div class="center"><h3>Weiter in der SumUp-App</h3><div class="big num">${eur(order.total)}</div><div class="spinner"></div>
+  openSheet(`<div class="center"><h3>Weiter in der SumUp-App</h3><div class="big num">${eur(order.cardAmount ?? order.total)}</div><div class="spinner"></div>
     <p class="hint">Falls sich die App nicht öffnet, tippe auf den Knopf.</p>
     <div class="actions"><a class="btn card" href="${esc(order.switchUrl)}" style="text-decoration:none">SumUp-App öffnen</a>
     <button class="btn" data-x="check">Ich bin zurück – Status prüfen</button></div></div>`, { dismissable: false });
@@ -1105,18 +1307,18 @@ async function payApp(total) {
     <p class="hint">Bitte Karte oder Handy an das Solo Lite halten.</p></div>`, { dismissable: false });
   let order;
   try {
-    order = await api.call('POST', 'api/orders', { items: orderItems(), kitchenNote: kitchenNote(), method: 'card', via: 'app' });
+    order = await api.call('POST', 'api/orders', { ...cardBody(), via: 'app' });
   } catch (err) { return showFail(err.message, total); }
   lsSet(SWITCH_KEY, order.id);
   const done = waitApp('pay');
-  AP.pay(JSON.stringify({ amount: order.total, currency: order.currency || 'EUR', title: `${state.health?.shopName || 'Kasse'} Bon ${order.number}`, foreignId: order.id }));
+  AP.pay(JSON.stringify({ amount: order.cardAmount ?? order.total, currency: order.currency || 'EUR', title: `${state.health?.shopName || 'Kasse'} Bon ${order.number}`, foreignId: order.id }));
   const r = await done;
   const status = r.resultCode === 1 ? 'success' : r.resultCode === 15 || r.resultCode == null ? 'unknown' : 'failed';
   openSheet(`<div class="center"><h3>Zahlung wird gespeichert …</h3><div class="spinner"></div></div>`, { dismissable: false });
   try {
     order = await api.call('POST', `api/orders/${order.id}/switch-result`, { status, txCode: r.txCode || '', message: r.message || '' });
   } catch (err) { toast(err.message, true); }
-  if (order.status === 'failed' && r.message) { lsDel(SWITCH_KEY); restoreCart(order); return showFail(r.message, order.total); }
+  if (order.status === 'failed' && r.message) { lsDel(SWITCH_KEY); restoreCart(order); return showFail(r.message, order.cardAmount ?? order.total); }
   finishSwitch(order);
 }
 
@@ -1193,13 +1395,15 @@ function showDone(order) {
   };
 }
 function showFail(msg, total) {
+  const cp = state.payOpts?.cashPart;
   openSheet(`<div class="center"><div class="icon-x">!</div><h3>Nicht bezahlt</h3><div class="big num">${eur(total)}</div>
     <p class="hint">${esc(msg)}</p><p class="hint">Der Bon bleibt erhalten.</p>
+    ${cp ? `<p class="hint" style="color:var(--danger);font-weight:700">Achtung: ${eur(cp)} wurden schon bar bezahlt. „Nochmal“ versucht nur den Kartenrest erneut – bei „Schließen“ das Bargeld zurückgeben.</p>` : ''}
     <div class="actions two"><button class="btn" data-x="close">Schließen</button><button class="btn card" data-x="retry">Nochmal</button></div></div>`);
   $('#sheet').onclick = (e) => {
     const x = e.target.closest('[data-x]')?.dataset.x;
-    if (x === 'close') closeSheet();
-    if (x === 'retry') { closeSheet(); $('#payCard').click(); }
+    if (x === 'close') { closeSheet(); if (state.payOpts?.cashPart) toast(`Bitte ${eur(state.payOpts.cashPart)} Bargeld zurückgeben`, true); state.payOpts = null; }
+    if (x === 'retry') { closeSheet(); state.payOpts ? cardPay() : $('#payCard').click(); }
   };
 }
 
@@ -1287,7 +1491,7 @@ function receiptHtml(o) {
       ? `<div class="r"><span>Bar ausgezahlt</span><span>${eur(-o.total)}</span></div>`
       : o.method === 'cash'
       ? `<div class="r"><span>Bar gegeben</span><span>${eur(o.cash?.given)}</span></div><div class="r"><span>Rückgeld</span><span>${eur(o.cash?.change)}</span></div>`
-      : `<div class="r"><span>Kartenzahlung (SumUp)</span><span>${eur(o.total)}</span></div>
+      : `${o.cashPart ? `<div class="r"><span>Bar</span><span>${eur(o.cashPart)}</span></div>` : ''}<div class="r"><span>Kartenzahlung (SumUp)</span><span>${eur(o.cardAmount ?? o.total)}</span></div>
          ${o.sumup?.transactionCode ? `<div class="r"><span>Transaktion</span><span>${esc(o.sumup.transactionCode)}</span></div>` : ''}`}
     ${o.status !== 'paid' ? `<div class="c" style="margin-top:8px"><b>*** ${STATUS[o.status].toUpperCase()} ***</b></div>` : ''}
     ${s.receiptFooter ? `<hr><div class="c">${esc(s.receiptFooter).replace(/\n/g, '<br>')}</div>` : ''}
@@ -1527,11 +1731,12 @@ async function loadHistory() {
     (rep.vat.length ? rep.vat.map((v) => `<tr><td>${v.rate} %</td><td>${eur(v.gross)}</td><td>${eur(v.net)}</td><td>${eur(v.tax)}</td></tr>`).join('')
       : `<tr><td colspan="4" style="text-align:center;color:var(--muted)">Noch keine Umsätze</td></tr>`)) +
     (rep.depositIn || rep.depositOut || rep.depositDonated ? `<tr><td colspan="4" style="text-align:left;font-size:13px;padding-top:10px">Pfand: ${eur(rep.depositIn)} eingenommen · ${eur(rep.depositOut)} erstattet${rep.depositDonated ? ` · <b>${eur(rep.depositDonated)} gespendet</b> (${rep.donatedCups} Becher)` : ''}</td></tr>` : '') +
+    (extrasTxt(rep) ? `<tr><td colspan="4" style="text-align:left;font-size:13px;padding-top:10px">${extrasTxt(rep)}</td></tr>` : '') +
     (rep.failed || rep.voided ? `<tr><td colspan="4" style="text-align:left;color:var(--muted);font-size:12px;padding-top:10px">${rep.failed} abgebrochen/fehlgeschlagen · ${rep.voided} storniert</td></tr>` : '');
   $('#orderList').innerHTML = orders.length ? orders.map((o) => `
     <li class="click" data-id="${o.id}">
       <div class="grow"><div class="t">Bon ${o.number} · ${o.items.reduce((s, i) => s + i.qty, 0)} Artikel</div>
-      <div class="s">${timeOf(o.createdAt)} · ${o.method === 'card' ? 'Karte' : 'Bar'}</div></div>
+      <div class="s">${timeOf(o.createdAt)} · ${o.cashPart ? 'Bar + Karte' : o.method === 'card' ? 'Karte' : 'Bar'}${o.items.some((i) => i.kind === 'helper') ? ' · Helfer' : ''}${o.items.some((i) => i.kind === 'voucher') ? ' · Marke' : ''}${o.items.some((i) => i.kind === 'tip') ? ' · Trinkgeld' : ''}</div></div>
       <span class="st ${o.status}">${STATUS[o.status]}</span><strong class="num">${eur(o.total)}</strong>
     </li>`).join('') : `<li><span class="hint">Keine Verkäufe an diesem Tag.</span></li>`;
 }
@@ -1577,6 +1782,15 @@ async function loadEvent() {
     printNow();
   };
 }
+function extrasTxt(r) {
+  const a = [];
+  if (r.helperQty) a.push(`Helfergetränke: <b>${r.helperQty}</b> (Wert ${eur(r.helperValue)})`);
+  if (r.voucherQty) a.push(`Wertmarken: <b>${r.voucherQty}</b> (${eur(r.voucherValue)})`);
+  if (r.tips) a.push(`Trinkgeld: <b>${eur(r.tips)}</b> (bar ${eur(r.tipsCash)}, Karte ${eur(r.tipsCard)}) – im Umsatz enthalten`);
+  if (r.happyQty) a.push(`Happy Hour: ${r.happyQty} Getränke, ${eur(r.happyDiscount)} Nachlass`);
+  if (r.split) a.push(`${r.split}× bar + Karte geteilt`);
+  return a.join(' · ');
+}
 function eventHtml(r) {
   const maxDay = Math.max(1, ...r.days.map((d) => d.total));
   const showVat = !(noVat() && r.vat.every((v) => v.rate === 0));
@@ -1594,6 +1808,14 @@ function eventHtml(r) {
         <td>${d.count}</td><td class="opt">${eur(d.cash)}</td><td class="opt">${eur(d.card)}</td><td><b>${eur(d.total)}</b></td></tr>`).join('')}
       <tr><td><b>Gesamt</b></td><td><b>${r.count}</b></td><td class="opt"><b>${eur(r.cash)}</b></td><td class="opt"><b>${eur(r.card)}</b></td><td><b>${eur(r.total)}</b></td></tr>
     </table></div>
+
+    ${r.helperQty || r.voucherQty || r.tips || r.happyQty ? `<h2 class="sec">Helfer, Wertmarken & Trinkgeld</h2>
+    <div class="panel"><div class="brk num">
+      <div><span>Helfergetränke</span><span>${r.helperQty} · Wert ${eur(r.helperValue)}</span></div>
+      <div><span>Wertmarken eingelöst</span><span>${r.voucherQty} · ${eur(r.voucherValue)}</span></div>
+      <div><span>Happy-Hour-Getränke</span><span>${r.happyQty} · −${eur(r.happyDiscount)}</span></div>
+      <div class="tot"><span>Trinkgeld (bar ${eur(r.tipsCash)} · Karte ${eur(r.tipsCard)})</span><span>${eur(r.tips)}</span></div>
+    </div><p class="hint" style="margin-bottom:0">Helfergetränke und Wertmarken sind nicht im Umsatz, ihr Zutatenverbrauch schon. Trinkgeld ist im Umsatz enthalten.</p></div>` : ''}
 
     <h2 class="sec">Becher & Pfand</h2>
     <div class="panel"><div class="brk num">
@@ -1646,6 +1868,7 @@ function eventPrintHtml(r) {
     <div class="c"><b>EVENT-BERICHT</b></div><div class="c">${dayLabel(r.from)} – ${dayLabel(r.to)}</div><hr>
     ${line('Umsatz', eur(r.total))}${line('Verkäufe', r.count)}${line('davon bar', eur(r.cash))}${line('davon Karte', eur(r.card))}<hr>
     ${r.days.map((d) => line(dayLabel(d.date) + ` (${d.count})`, eur(d.total))).join('')}<hr>
+    ${r.helperQty ? line('Helfergetränke', `${r.helperQty} (${eur(r.helperValue)})`) : ''}${r.voucherQty ? line('Wertmarken', `${r.voucherQty} (${eur(r.voucherValue)})`) : ''}${r.tips ? line('Trinkgeld', eur(r.tips)) : ''}${r.happyQty ? line('Happy Hour', `${r.happyQty} / -${eur(r.happyDiscount)}`) : ''}
     ${line('Becher aus / zurück', `${r.cupsIssued} / ${r.cupsReturned}`)}${line('Pfand gespendet', eur(r.depositDonated))}${line('Pfand noch offen', eur(r.depositIn - r.depositOut - r.depositDonated))}<hr>
     ${r.top.map((t) => line(`${t.qty} × ${esc(t.name)}`, eur(t.gross))).join('')}
     ${r.closings.length ? `<hr>${r.closings.map((c) => line(`Abschluss ${c.number}`, fmtDiff(c.difference))).join('')}` : ''}
@@ -1661,6 +1884,7 @@ $('#evCsv').onclick = () => {
     ['Gesamt', r.count, m(r.cash), m(r.card), m(r.total), r.cupsIssued, r.cupsReturned], [],
     ['Artikel', 'Menge', 'Umsatz'], ...r.top.map((t) => [t.name, t.qty, m(t.gross)]), [],
     ['Pfand eingenommen', m(r.depositIn)], ['Pfand erstattet', m(r.depositOut)], ['Pfand gespendet', m(r.depositDonated), `${r.donatedCups} Becher`], ['Pfand noch offen', m(r.depositIn - r.depositOut - r.depositDonated)],
+    [], ['Helfergetränke', r.helperQty, m(r.helperValue)], ['Wertmarken', r.voucherQty, m(r.voucherValue)], ['Trinkgeld', '', m(r.tips)], ['Happy-Hour-Getränke', r.happyQty, m(r.happyDiscount)],
     [], ['Zutat', 'Verbrauch', 'Einheit', 'Gebinde', 'Ø je Verkaufstag', 'Restbestand'],
     ...r.usage.rows.map((u) => [u.name, nf(u.amount), u.unit, u.packSize ? `${nf(u.packs, 1)} ${u.packLabel}` : '', nf(u.perDay), u.remaining == null ? '' : nf(u.remaining)])];
   if (r.closings.length) rows.push([], ['Kassenabschluss', 'Geschlossen', 'Soll', 'Ist', 'Differenz'],
@@ -2393,7 +2617,7 @@ function renderProductList() {
   $('#productList').innerHTML = sorted.map((p) => `
     <li class="click" data-id="${p.id}" style="${p.active === false ? 'opacity:.5' : ''}">
       <span class="dot" style="background:${esc(p.color)}"></span>
-      <div class="grow"><div class="t">${esc(p.name)}</div><div class="s">${esc(p.category)}${noVat() ? '' : ` · ${p.vat} % MwSt`}${p.recipe?.length ? ` · Rezept (${p.recipe.length})` : ''}${depOf(p.id) ? ` · Pfand ${eur(depOf(p.id).amount)}` : ''}${p.active === false ? ' · ausgeblendet' : ''}</div></div>
+      <div class="grow"><div class="t">${esc(p.name)}</div><div class="s">${esc(p.category)}${Number.isFinite(p.hhPrice) && p.hhPrice !== null ? ` · Happy Hour ${eur(p.hhPrice)}` : ''}${noVat() ? '' : ` · ${p.vat} % MwSt`}${p.recipe?.length ? ` · Rezept (${p.recipe.length})` : ''}${depOf(p.id) ? ` · Pfand ${eur(depOf(p.id).amount)}` : ''}${p.active === false ? ' · ausgeblendet' : ''}</div></div>
       <strong class="num">${eur(p.price)}</strong></li>`).join('') || `<li><span class="hint">Noch keine Artikel.</span></li>`;
 }
 $('#productList').addEventListener('click', (e) => {
@@ -2413,6 +2637,7 @@ function editProduct(p) {
       <label class="f" style="flex:1"><span>Preis (brutto)</span><input class="input num" id="pPrice" inputmode="decimal" value="${isNew ? '' : (p.price / 100).toFixed(2).replace('.', ',')}" placeholder="0,00"></label>
       <label class="f vat-only" style="width:110px"><span>MwSt</span><select class="input" id="pVat">${[19, 7, 0].map((v) => `<option value="${v}" ${v === p.vat ? 'selected' : ''}>${v} %</option>`).join('')}</select></label>
     </div>
+    <label class="f"><span>Happy-Hour-Preis (optional)</span><input class="input num" id="pHH" inputmode="decimal" value="${Number.isFinite(p.hhPrice) && p.hhPrice !== null ? (p.hhPrice / 100).toFixed(2).replace('.', ',') : ''}" placeholder="leer = kein Sonderpreis"></label>
     <label class="f"><span>Pfand</span><select class="input" id="pDep"><option value="">kein Pfand</option>${depTypes().map((d) => `<option value="${esc(d.id)}" ${d.id === p.depositId ? 'selected' : ''}>${esc(d.name)} (${eur(d.amount)})</option>`).join('')}</select></label>
     <label class="f"><span>Kategorie</span><input class="input" id="pCat" list="catList" value="${esc(p.category)}"><datalist id="catList">${cats.map((c) => `<option value="${esc(c)}">`).join('')}</datalist></label>
     <div class="f" style="margin:12px 0"><span class="hint" style="display:block;font-weight:600;margin-bottom:5px">Farbe</span><div class="swatches" id="sw">${COLORS.map((c) => `<button data-c="${c}" style="background:${c}" class="${c === color ? 'on' : ''}"></button>`).join('')}</div></div>
@@ -2447,7 +2672,9 @@ function editProduct(p) {
         const price = parseMoney($('#pPrice').value);
         if (!$('#pName').value.trim()) return toast('Bitte Namen eingeben', true);
         if (!Number.isFinite(price)) return toast('Bitte gültigen Preis eingeben', true);
-        const body = { name: $('#pName').value, price, vat: Number($('#pVat').value), category: $('#pCat').value || 'Sonstiges', color, active: $('#pActive').checked, kitchen: $('#pKitchen').checked, depositId: $('#pDep').value || null,
+        const hhv = $('#pHH').value.trim() ? parseMoney($('#pHH').value) : null;
+        if (hhv !== null && !(Number.isFinite(hhv) && hhv < price)) return toast('Happy-Hour-Preis muss kleiner als der normale Preis sein', true);
+        const body = { name: $('#pName').value, price, vat: Number($('#pVat').value), category: $('#pCat').value || 'Sonstiges', color, active: $('#pActive').checked, kitchen: $('#pKitchen').checked, depositId: $('#pDep').value || null, hhPrice: hhv,
           ...(state.ingredients.length ? { recipe: readRecipe() } : {}) };
         await api.call(isNew ? 'POST' : 'PUT', isNew ? 'api/products' : `api/products/${p.id}`, body);
         toast('Gespeichert');
@@ -2470,6 +2697,12 @@ async function loadSettings() {
   $('#setShop').value = state.settings.shopName || '';
   $('#setFooter').value = state.settings.receiptFooter || '';
   $('#kUrl').value = location.origin + location.pathname + '#bar';
+  $('#bUrl').value = location.origin + location.pathname + '#preise';
+  const hh = state.settings.happyHour || {};
+  $('#hhOn').checked = Boolean(hh.enabled); $('#hhFrom').value = hh.from || '17:00'; $('#hhTo').value = hh.to || '19:00';
+  const vc = voucherCfg(state.settings);
+  $('#vMode').value = vc.mode; $('#vValue').value = vc.value ? (vc.value / 100).toFixed(2).replace('.', ',') : ''; $('#vValWrap').hidden = vc.mode !== 'value';
+  $('#tipPrompt').checked = Boolean(state.settings.tipPrompt);
   $('#kDemoHint').hidden = !api.demo;
   $('#setNoVat').checked = noVat();
   $('#setVatNote').value = state.settings.vatNote || '';
@@ -2543,6 +2776,15 @@ $('#pairBtn').onclick = async () => {
   } catch (err) { toast(err.message, true); }
   $('#pairBtn').disabled = false;
 };
+async function saveExtra(body) {
+  try { state.settings = await api.call('PUT', 'api/settings', body); renderCatalog(); renderCart(); toast('Gespeichert'); }
+  catch (err) { toast(err.message, true); loadSettings(); }
+}
+$('#hhOn').onchange = $('#hhFrom').onchange = $('#hhTo').onchange = () => saveExtra({ happyHour: { enabled: $('#hhOn').checked, from: $('#hhFrom').value, to: $('#hhTo').value } });
+$('#vMode').onchange = () => { $('#vValWrap').hidden = $('#vMode').value !== 'value'; saveExtra({ voucher: { mode: $('#vMode').value, value: parseMoney($('#vValue').value || '0') || undefined } }); };
+$('#vValue').onchange = () => saveExtra({ voucher: { mode: $('#vMode').value, value: parseMoney($('#vValue').value) } });
+$('#tipPrompt').onchange = () => saveExtra({ tipPrompt: $('#tipPrompt').checked });
+$('#bOpen').onclick = () => { location.hash = 'preise'; };
 $('#saveSettings').onclick = async () => {
   try {
     state.settings = await api.call('PUT', 'api/settings', { shopName: $('#setShop').value, receiptFooter: $('#setFooter').value, noVat: $('#setNoVat').checked, vatNote: $('#setVatNote').value });
@@ -2732,7 +2974,42 @@ $('#kSound').onclick = async () => {
 };
 $('#kBack').onclick = () => { history.replaceState(null, '', location.pathname); applyRoute(); };
 $('#kOpen').onclick = () => { location.hash = 'bar'; };
+// ---------------- Preistafel (#preise) ----------------
+const board = { timer: null };
+const isBoard = () => location.hash === '#preise';
+async function loadBoard() {
+  try {
+    const [settings, products] = await Promise.all([api.call('GET', 'api/settings'), api.call('GET', 'api/products')]);
+    state.settings = settings; state.products = products;
+    try { state.ingredients = await api.call('GET', 'api/ingredients'); } catch {}
+  } catch {}
+  renderBoard();
+}
+function renderBoard() {
+  const s = state.settings, hh = hhNow();
+  $('#bTitle').textContent = s.shopName || 'Preise';
+  $('#bClock').textContent = new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+  const active = state.products.filter((p) => p.active !== false);
+  const hhAny = hh && active.some((p) => curPrice(p) !== p.price);
+  $('#bHH').hidden = !hhAny;
+  $('#bHH').textContent = `🍹 Happy Hour bis ${s.happyHour?.to} Uhr`;
+  const cats = [...new Set(active.map((p) => p.category || 'Sonstiges'))];
+  $('#bList').innerHTML = cats.map((c) => `<div class="b-cat"><h2>${esc(c)}</h2>${active.filter((p) => (p.category || 'Sonstiges') === c).map((p) => {
+    const cp = curPrice(p), out = isOut(p);
+    return `<div class="b-item ${cp !== p.price ? 'hh' : ''} ${out ? 'out' : ''}"><span class="nm">${esc(p.name)}</span>${out ? '<span class="tag">aus</span>' : ''}<span class="dots"></span>
+      <span class="pr num">${cp !== p.price ? `<s>${eur(p.price)}</s>` : ''}${eur(cp)}</span></div>`;
+  }).join('')}</div>`).join('');
+  const deps = [...new Set(active.map((p) => p.depositId).filter(Boolean))].map((id) => depTypes().find((d) => d.id === id)).filter(Boolean);
+  const nextHH = !hh && s.happyHour?.enabled && active.some((p) => Number.isFinite(p.hhPrice) && p.hhPrice !== null && p.hhPrice < p.price);
+  $('#bFoot').textContent = [deps.length ? `Zzgl. ${deps.map((d) => `${eur(d.amount)} ${d.name}`).join(' / ')} je Becher – Rückgabe am Stand` : '',
+    nextHH ? `Happy Hour täglich ${s.happyHour.from}–${s.happyHour.to} Uhr` : '', 'Bar & Karte'].filter(Boolean).join(' · ');
+}
+$('#bBack').onclick = () => { history.replaceState(null, '', location.pathname); applyRoute(); };
 function applyRoute() {
+  const bOn = isBoard();
+  document.body.classList.toggle('board-mode', bOn);
+  clearInterval(board.timer);
+  if (bOn) { closeSheet(); loadBoard(); board.timer = setInterval(loadBoard, 30000); try { navigator.wakeLock?.request('screen'); } catch {} }
   const on = isKitchen();
   document.body.classList.toggle('kitchen-mode', on);
   clearInterval(kitchen.timer); clearInterval(kitchen.tick);
@@ -2760,7 +3037,7 @@ window.addEventListener('hashchange', applyRoute);
     if (state.health.cardMode === 'cloud' && !state.health.readerId) api.call('GET', 'api/readers').then(loadHealth).catch(() => {});
     // Pi ohne Internet: Server-Uhr an die Uhr dieses Geräts angleichen
     if (api.remote) api.call('POST', 'api/time', { now: Date.now() }).catch(() => {});
-    if (isKitchen()) applyRoute(); else await resumeSwitch();
+    if (isKitchen() || isBoard()) applyRoute(); else await resumeSwitch();
   } catch (err) { toast(err.message, true); }
 })();
 </script>
