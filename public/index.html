@@ -59,6 +59,41 @@ main{overflow:hidden;position:relative;display:flex;flex-direction:column;min-he
 .inv-row select.input{text-align:left;padding:0 6px;font-size:14px}
 .inv-row .d-minus{color:var(--danger);font-weight:700}
 .inv-row .d-plus{color:var(--warn);font-weight:700}
+/* Inventur-Zählbildschirm */
+#invScreen{display:none;position:fixed;inset:0;z-index:45;background:var(--bg);flex-direction:column}
+body.inv-mode #invScreen{display:flex}
+body.inv-mode #app{visibility:hidden}
+#invScreen .k-top{position:static}
+.inv-bar{background:var(--bg);border-bottom:1px solid var(--line)}
+.inv-items{flex:1;overflow:auto;padding:12px 16px 110px;display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px;align-content:start}
+.inv-cat{grid-column:1/-1;font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:8px 0 -2px}
+.ic{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 14px;box-shadow:var(--shadow)}
+.ic.counted{border-color:#9fd3c7;background:#f3fbf8}
+.ic-h{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.ic-h b{font-size:17px}
+.ic-ok{font-size:12px;font-weight:800;color:var(--accent);white-space:nowrap}
+.ic-sub{font-size:12.5px;color:var(--muted);margin:2px 0 8px}
+.ic-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:5px 0}
+.ic-row .lbl{font-size:14px;font-weight:600}
+.ic-row .qty button{width:40px;height:40px;border-radius:12px;font-size:20px}
+.ic-row .qty input{width:64px;height:40px;text-align:center;border:1px solid var(--line);border-radius:10px;font-size:18px;font-weight:700;background:#fff}
+.ic-part{display:grid;grid-template-columns:minmax(0,1fr) 92px 28px;gap:8px;align-items:center;padding:4px 0}
+.ic-part input[type=range]{width:100%;accent-color:var(--accent);height:28px}
+.ic-part .pv{font-size:13px;font-weight:700;text-align:right;white-space:nowrap}
+.ic-tot{display:flex;justify-content:space-between;align-items:center;border-top:1px dashed var(--line);margin-top:6px;padding-top:8px;font-size:14px}
+.ic-tot b{font-size:15px}
+.ic .mini{font-size:13px;font-weight:650;color:var(--accent);padding:6px 0}
+.mode-seg{display:inline-flex;margin-left:6px;background:var(--surface-2);border-radius:999px;padding:2px;vertical-align:middle;cursor:pointer}
+.mode-seg span{font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px;color:var(--muted)}
+.mode-seg span.on{background:var(--surface);color:var(--ink);box-shadow:var(--shadow)}
+.inv-foot{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:1fr 1.4fr;gap:10px;padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:var(--surface);border-top:1px solid var(--line);z-index:46}
+.inv-foot .btn{height:50px}
+.chip .pg{font-size:12px;opacity:.8;margin-left:4px}
+.chip.done{border-color:var(--accent)}
+.inv-cta{margin-top:14px}
+.inv-cta .btn{width:100%;height:56px;font-size:17px}
+.inv-sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-bottom:10px}
+.drinks{font-size:12.5px;color:var(--muted)}
 .buy-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}
 .buy-row .nm{font-weight:650;overflow-wrap:anywhere}
 .buy-row .sub{font-size:12.5px;color:var(--muted)}
@@ -383,11 +418,14 @@ textarea.input{height:auto;padding:10px 12px;min-height:70px;resize:vertical}
           </div>
           <p class="hint">Rezepte legst du beim Artikel fest (Artikel antippen → Rezept). Mit Bestand zeigt die Kasse, wie viel noch da ist.</p>
           <ul class="list" id="ingList"></ul>
-          <div class="row" style="margin-top:14px;flex-wrap:wrap"><button class="btn sm primary" id="buyStart">Nachkauf buchen</button><button class="btn sm" id="invStart">Inventur starten</button></div>
-          <h2 class="sec">Letzte Nachkäufe</h2>
-          <ul class="list" id="buyList"></ul>
+          <div class="inv-cta" id="invCta"></div>
+          <div class="row" style="margin-top:10px;flex-wrap:wrap"><button class="btn sm" id="buyStart">Nachkauf buchen</button><button class="btn sm" id="lossStart">Bruch &amp; Verluste</button><button class="btn sm" id="areasEdit">Bereiche</button></div>
           <h2 class="sec">Inventuren</h2>
           <ul class="list" id="invList"></ul>
+          <h2 class="sec">Letzte Nachkäufe</h2>
+          <ul class="list" id="buyList"></ul>
+          <h2 class="sec">Bruch &amp; Verluste</h2>
+          <ul class="list" id="lossList"></ul>
         </div>
       </div>
     </section>
@@ -497,6 +535,25 @@ textarea.input{height:auto;padding:10px 12px;min-height:70px;resize:vertical}
       <button class="btn" id="kSound">Ton aus</button><button class="btn" id="kBack">Zur Kasse</button></div>
   </header>
   <div class="k-grid" id="kGrid"></div>
+</div>
+
+<div id="invScreen">
+  <header class="k-top">
+    <div><b>Inventur</b><span class="cnt" id="invMeta"></span></div>
+    <div class="row"><button class="btn" id="invMenu">Verwerfen</button><button class="btn" id="invClose">Pause</button></div>
+  </header>
+  <div class="inv-bar">
+    <div class="cats" id="invAreas" style="padding:10px 16px 6px"></div>
+    <div class="row" style="padding:0 16px 10px;gap:8px">
+      <input class="input" id="invSearch" placeholder="Suchen …" style="height:40px;flex:1">
+      <div class="seg" id="invFilter" style="margin:0;width:190px"><button data-f="open" class="on">Offen</button><button data-f="all">Alle</button></div>
+    </div>
+  </div>
+  <div id="invItems" class="inv-items"></div>
+  <div class="inv-foot">
+    <button class="btn" id="invAreaDone">Bereich fertig</button>
+    <button class="btn primary" id="invFinish">Inventur abschließen</button>
+  </div>
 </div>
 
 <div class="overlay" id="overlay"><div class="sheet" id="sheet"></div></div>
@@ -1644,7 +1701,7 @@ function setProdMode(m) {
   $$('#prodSeg button').forEach((b) => b.classList.toggle('on', b.dataset.m === m));
   $('#itemsView').hidden = m !== 'items';
   $('#ingsView').hidden = m !== 'ings';
-  if (m === 'ings') { loadIngredients().then(renderIngList); loadInventories(); loadPurchases(); }
+  if (m === 'ings') { loadIngredients().then(renderIngList); loadInventories(); loadPurchases(); loadLosses(); renderInvCta(); }
 }
 $('#prodSeg').onclick = (e) => { const m = e.target.closest('[data-m]')?.dataset.m; if (m) setProdMode(m); };
 function renderIngList() {
@@ -1689,6 +1746,12 @@ function editIngredient(g) {
       <label class="f" style="width:110px"><span>Einheit</span><input class="input" id="gUnit" list="unitList" value="${esc(g.unit)}"><datalist id="unitList">${UNITS.map((u) => `<option value="${u}">`).join('')}</datalist></label>
       <label class="f" style="flex:1"><span>Gebinde (Einkauf)</span><div class="row"><input class="input num" id="gPack" inputmode="decimal" value="${g.packSize ? nf(g.packSize) : ''}" placeholder="70" style="width:80px"><input class="input" id="gPackLabel" value="${esc(g.packLabel || '')}" placeholder="Flasche"></div></label>
     </div>
+    <div class="row">
+      <label class="f" style="flex:1"><span>Kategorie</span><input class="input" id="gCat" list="ingCatList" value="${esc(g.category || '')}" placeholder="z. B. Spirituosen"><datalist id="ingCatList">${[...new Set(['Spirituosen', 'Wein & Sekt', 'Sirupe', 'Säfte', 'Mixer', 'Obst & Kräuter', 'Sonstiges', ...state.ingredients.map((x) => x.category).filter(Boolean)])].map((c) => `<option value="${esc(c)}">`).join('')}</datalist></label>
+      <label class="f" style="width:120px"><span>Gebinde je Karton</span><input class="input num" id="gCase" inputmode="numeric" value="${g.caseSize || ''}" placeholder="z. B. 6"></label>
+    </div>
+    <div class="f" style="margin:4px 0 12px"><span class="hint" style="display:block;font-weight:600;margin-bottom:5px">Wird gezählt in den Bereichen</span>
+      <div class="row" style="flex-wrap:wrap;gap:12px">${(state.settings.areas || ['Bar']).map((a) => `<label class="row" style="gap:6px"><input type="checkbox" data-area="${esc(a)}" ${!g.areas || g.areas.includes(a) ? 'checked' : ''} style="width:20px;height:20px">${esc(a)}</label>`).join('')}</div></div>
     <label class="f"><span>Einkaufspreis je Gebinde (optional, für Warenwert)</span><input class="input num" id="gPrice" inputmode="decimal" value="${g.packPrice ? (g.packPrice / 100).toFixed(2).replace('.', ',') : ''}" placeholder="z. B. 12,99"></label>
     ${isNew ? '' : `<div class="panel" style="margin-top:6px;box-shadow:none">
       <div class="row between"><b>Bestand</b><span class="num ${g.low ? 'ing-low' : ''}">${g.remaining != null ? `noch ${amountTxt(Math.max(0, g.remaining), g.unit)} ${packTxt(Math.max(0, g.remaining) / (g.packSize || 1), g)}` : 'nicht erfasst'}</span></div>
@@ -1712,7 +1775,8 @@ function editIngredient(g) {
         const packSize = Number(String($('#gPack').value).replace(',', '.'));
         const price = $('#gPrice').value.trim() ? parseMoney($('#gPrice').value) : null;
         if (price != null && !(price > 0)) return toast('Einkaufspreis ungültig', true);
-        const body = { name: $('#gName').value, unit: $('#gUnit').value || 'cl', packSize: packSize > 0 ? packSize : null, packLabel: $('#gPackLabel').value, packPrice: price };
+        const body = { name: $('#gName').value, unit: $('#gUnit').value || 'cl', packSize: packSize > 0 ? packSize : null, packLabel: $('#gPackLabel').value, packPrice: price,
+          category: $('#gCat').value || 'Sonstiges', caseSize: Number($('#gCase').value) || null, areas: $$('[data-area]').filter((c) => c.checked).map((c) => c.dataset.area) };
         await api.call(isNew ? 'POST' : 'PUT', isNew ? 'api/ingredients' : `api/ingredients/${g.id}`, body);
         toast('Gespeichert');
       }
@@ -1856,66 +1920,281 @@ $('#invList').addEventListener('click', async (e) => {
   if (!li) return;
   try { showInventory(await api.call('GET', `api/inventories/${li.dataset.inv}`)); } catch (err) { toast(err.message, true); }
 });
-$('#invStart').onclick = async () => {
+// Inventur nach Bereichen: mehrere Geräte zählen gleichzeitig (Entwurf liegt auf dem Server)
+const COUNT_UNITS = ['Stück', 'Zweig', 'Scheibe', 'Blatt', 'Bund'];
+const inv = { view: null, area: null, filter: 'open', q: '', showSoll: true, timers: {}, poll: null, dirty: {} };
+const devName = () => { try { return localStorage.getItem('pos-device-name') || ''; } catch { return ''; } };
+const volTxt = (amount, unit) => (unit === 'cl' && amount >= 100 ? `${nf(amount / 100, 2)} l` : unit === 'ml' && amount >= 1000 ? `${nf(amount / 1000, 2)} l` : unit === 'g' && amount >= 1000 ? `${nf(amount / 1000, 2)} kg` : amountTxt(amount, unit));
+const inArea = (g, a) => !g.areas || !g.areas.length || g.areas.includes(a);
+function countAmount(g, c) {
+  if (!c) return null;
+  if (!g.packSize || c.unit) return Number(c.full) || 0;
+  const full = (Number(c.full) || 0) + (Number(c.cases) || 0) * (g.caseSize || 0);
+  return Math.round(((full + (c.partials || []).reduce((t, x) => t + x, 0) / 100) * g.packSize) * 100) / 100;
+}
+async function renderInvCta() {
+  let v = null;
+  try { v = await api.call('GET', 'api/inventory-draft'); } catch { return; }
+  const d = v.draft;
+  $('#invCta').innerHTML = d
+    ? `<button class="btn primary" id="invGo">Inventur fortsetzen · ${v.progress.map((p) => `${esc(p.area)} ${p.counted}/${p.total}`).join(' · ')}</button>`
+    : `<button class="btn primary" id="invGo">Inventur starten</button>`;
+  $('#invGo').onclick = () => openInventoryScreen();
+}
+async function openInventoryScreen() {
   await loadIngredients();
   if (!state.ingredients.length) return toast('Bitte zuerst Zutaten anlegen', true);
-  const list = state.ingredients;
-  openSheet(`<h3>Inventur</h3>
-    <p class="hint">Zähle, was noch da ist, wahlweise in Gebinden (angebrochene als Kommazahl, z. B. 2,5 Flaschen) oder in der Einheit. Leere Felder werden nicht gezählt.</p>
-    <div id="invRows">${list.map((g) => {
-      const byPack = g.packSize && ['cl', 'ml', 'l', 'g', 'kg'].includes(g.unit);
-      return `<div class="inv-row" data-id="${g.id}">
-      <div><div class="nm">${esc(g.name)}</div></div>
-      <input class="input num" inputmode="decimal" placeholder="0">
-      ${g.packSize ? `<select class="input" data-mode><option value="pack" ${byPack ? 'selected' : ''}>${esc(g.packLabel || 'Gebinde')}</option><option value="unit" ${byPack ? '' : 'selected'}>${esc(g.unit)}</option></select>`
-        : `<span class="hint" style="font-size:14px">${esc(g.unit)}</span>`}
-      <div class="sub num" data-sub>Soll: ${g.remaining == null ? 'nicht erfasst' : invQty(Math.max(0, g.remaining), g)}</div></div>`;
-    }).join('')}</div>
-    <label class="f"><span>Notiz (optional)</span><input class="input" id="invNote" placeholder="z. B. Samstag nach Feierabend"></label>
-    <div class="actions two"><button class="btn" data-x="cancel">Abbrechen</button><button class="btn primary" data-x="ok">Inventur abschließen</button></div>`, { dismissable: false });
-  const countedOf = (row) => {
-    const g = list.find((x) => x.id === row.dataset.id);
-    const raw = $('input', row).value.trim();
-    if (raw === '') return { g, counted: null };
-    const v = Number(raw.replace(',', '.'));
-    const asPack = g.packSize && $('[data-mode]', row)?.value === 'pack';
-    return { g, counted: Number.isFinite(v) && v >= 0 ? (asPack ? v * g.packSize : v) : NaN };
-  };
-  $('#sheet').onchange = (e) => { if (e.target.matches('[data-mode]')) $('#sheet').oninput({ target: e.target }); };
-  $('#sheet').oninput = (e) => {
-    const row = e.target.closest('.inv-row');
-    if (!row) return;
-    const { g, counted } = countedOf(row);
-    const base = `Soll: ${g.remaining == null ? 'nicht erfasst' : invQty(Math.max(0, g.remaining), g)}`;
-    if (counted == null || Number.isNaN(counted)) { $('[data-sub]', row).textContent = base; return; }
-    const d = g.remaining == null ? null : Math.round((counted - g.remaining) * 100) / 100;
-    $('[data-sub]', row).innerHTML = `${base} · Ist: ${amountTxt(counted, g.unit)}${d == null ? '' : ` · <span class="${d < 0 ? 'd-minus' : d > 0 ? 'd-plus' : ''}">${diffTxt(d, g)}</span>`}`;
-  };
+  try { inv.view = await api.call('POST', 'api/inventory-draft', {}); } catch (err) { return toast(err.message, true); }
+  inv.area ||= (() => { try { return localStorage.getItem('pos-inv-area'); } catch { return null; } })();
+  if (!inv.view.areas.includes(inv.area)) inv.area = inv.view.areas[0];
+  document.body.classList.add('inv-mode');
+  renderInvScreen();
+  clearInterval(inv.poll);
+  inv.poll = setInterval(pollInventory, 4000);
+}
+function closeInventoryScreen() {
+  clearInterval(inv.poll);
+  document.body.classList.remove('inv-mode');
+  if (state.view === 'products') { renderInvCta(); loadIngredients().then(renderIngList); }
+}
+async function pollInventory() {
+  if (Object.keys(inv.dirty).length) return; // eigene Änderungen erst speichern
+  try {
+    const v = await api.call('GET', 'api/inventory-draft');
+    if (!v.draft) { closeInventoryScreen(); toast('Die Inventur wurde auf einem anderen Gerät abgeschlossen oder verworfen'); return; }
+    if (v.draft.updatedAt !== inv.view.draft.updatedAt) {
+      const focused = document.activeElement?.closest?.('.ic')?.dataset.id;
+      inv.view = v; renderInvScreen(focused);
+    }
+  } catch {}
+}
+function renderInvScreen(keepFocusId) {
+  const v = inv.view, d = v.draft;
+  const counts = d.counts[inv.area] || {};
+  $('#invMeta').textContent = ` · seit ${dateTime(d.startedAt)}`;
+  $('#invAreas').innerHTML = v.progress.map((p) => `<button class="chip ${p.area === inv.area ? 'on' : ''} ${p.done ? 'done' : ''}" data-a="${esc(p.area)}">${p.done ? '✓ ' : ''}${esc(p.area)}<span class="pg num">${p.counted}/${p.total}</span></button>`).join('');
+  const cur = v.progress.find((p) => p.area === inv.area);
+  $('#invAreaDone').textContent = cur?.done ? `${inv.area} wieder öffnen` : `${inv.area} fertig`;
+  $$('#invFilter button').forEach((b) => b.classList.toggle('on', b.dataset.f === inv.filter));
+  const q = inv.q.toLowerCase();
+  let list = state.ingredients.filter((g) => inArea(g, inv.area) && (!q || g.name.toLowerCase().includes(q)));
+  if (inv.filter === 'open' && !q) list = list.filter((g) => !counts[g.id] || g.id === keepFocusId || inv.dirty[g.id]);
+  list.sort((a, b) => (a.category || 'Sonstiges').localeCompare(b.category || 'Sonstiges') || a.name.localeCompare(b.name));
+  let lastCat = null;
+  $('#invItems').innerHTML = list.length ? list.map((g) => {
+    const cat = g.category || 'Sonstiges';
+    const head = cat !== lastCat ? `<div class="inv-cat">${esc(cat)}</div>` : '';
+    lastCat = cat;
+    return head + invCard(g, counts[g.id]);
+  }).join('') : `<div class="k-empty" style="font-size:17px">${inv.filter === 'open' ? `Alles in „${esc(inv.area)}“ gezählt.<br><br><button class="btn sm" data-f2="all">Alle anzeigen</button>` : 'Keine Zutaten in diesem Bereich.'}</div>`;
+}
+function invCard(g, c) {
+  const counted = Boolean(c);
+  const unitMode = c ? Boolean(c.unit) : !g.packSize || COUNT_UNITS.includes(g.unit);
+  const amount = countAmount(g, c);
+  const soll = g.remaining != null ? Math.max(0, g.remaining) : null;
+  const pl = g.packLabel || 'Gebinde';
+  const stepper = (key, val, label) => `<div class="ic-row"><span class="lbl">${label}</span>
+    <span class="qty"><button data-k="${key}" data-d="-1">−</button><input class="num" data-k="${key}" inputmode="decimal" value="${counted ? nf(val || 0) : ''}" placeholder="0"><button data-k="${key}" data-d="1">+</button></span></div>`;
+  return `<div class="ic ${counted ? 'counted' : ''}" data-id="${g.id}">
+    <div class="ic-h"><b>${esc(g.name)}</b>${counted ? '<span class="ic-ok">✓ gezählt</span>' : ''}</div>
+    <div class="ic-sub num">${g.packSize ? `${esc(pl)} ${nf(g.packSize)} ${esc(g.unit)}${g.caseSize ? ` · Karton ${g.caseSize}` : ''}` : esc(g.unit)}${inv.showSoll && soll != null ? ` · Soll gesamt ${g.packSize ? `${nf(soll / g.packSize, 1)} ${esc(pl)}` : amountTxt(soll, g.unit)}` : ''}
+      ${g.packSize ? `<span class="mode-seg" data-mode title="Zähleinheit umschalten"><span class="${unitMode ? '' : 'on'}">${esc(pl)}</span><span class="${unitMode ? 'on' : ''}">${esc(g.unit)}</span></span>` : ''}</div>
+    ${unitMode ? stepper('full', c?.full, `Anzahl (${esc(g.unit)})`) : `
+      ${stepper('full', c?.full, `Volle ${esc(pl)}`)}
+      ${g.caseSize ? stepper('cases', c?.cases, `Kartons (à ${g.caseSize})`) : ''}
+      ${(c?.partials || []).map((pct, i) => `<div class="ic-part"><input type="range" min="0" max="100" step="5" value="${pct}" data-part="${i}"><span class="pv num">${pct} % · ${volTxt(pct / 100 * g.packSize, g.unit)}</span><button class="ghost" data-delpart="${i}" style="color:var(--danger);font-size:18px">×</button></div>`).join('')}
+      <button class="ghost mini" data-addpart>+ angebrochene ${esc(pl)}</button>`}
+    <div class="ic-tot">${counted ? `<span>Summe</span><b class="num">${g.packSize && !unitMode ? `${nf(amount / g.packSize, 2)} ${esc(pl)} · ` : ''}${volTxt(amount, g.unit)}</b>`
+      : `<span class="hint">noch nicht gezählt</span><button class="btn sm" data-zero>Nichts da</button>`}</div>
+  </div>`;
+}
+function invState(id) {
+  const counts = (inv.view.draft.counts[inv.area] ||= {});
+  const g = state.ingredients.find((x) => x.id === id);
+  counts[id] ||= { full: 0, cases: 0, partials: [], unit: !g.packSize || COUNT_UNITS.includes(g.unit) };
+  return { g, c: counts[id] };
+}
+function saveCount(id) {
+  inv.dirty[id] = true;
+  clearTimeout(inv.timers[id]);
+  inv.timers[id] = setTimeout(async () => {
+    const c = inv.view.draft.counts[inv.area]?.[id];
+    try {
+      const r = await api.call('PUT', 'api/inventory-draft/count', c ? { area: inv.area, ingredientId: id, ...c, by: devName() } : { area: inv.area, ingredientId: id, clear: true });
+      inv.view.progress = r.progress;
+      $$('#invAreas .chip').forEach((b) => { const p = r.progress.find((x) => x.area === b.dataset.a); if (p) b.querySelector('.pg').textContent = `${p.counted}/${p.total}`; });
+    } catch (err) { toast(err.message, true); }
+    delete inv.dirty[id];
+  }, 350);
+}
+function redrawCard(id) {
+  const el = $(`.ic[data-id="${id}"]`);
+  if (!el) return;
+  const g = state.ingredients.find((x) => x.id === id);
+  el.outerHTML = invCard(g, inv.view.draft.counts[inv.area]?.[id]);
+}
+$('#invItems').addEventListener('click', (e) => {
+  const f2 = e.target.closest('[data-f2]');
+  if (f2) { inv.filter = 'all'; return renderInvScreen(); }
+  const card = e.target.closest('.ic');
+  if (!card) return;
+  const id = card.dataset.id;
+  const { g, c } = invState(id);
+  const step = e.target.closest('[data-d]');
+  if (step) { const k = step.dataset.k; c[k] = Math.max(0, Math.round(((c[k] || 0) + Number(step.dataset.d)) * 100) / 100); }
+  else if (e.target.closest('[data-zero]')) { c.full = 0; c.cases = 0; c.partials = []; }
+  else if (e.target.closest('[data-addpart]')) c.partials.push(50);
+  else if (e.target.closest('[data-delpart]')) c.partials.splice(Number(e.target.closest('[data-delpart]').dataset.delpart), 1);
+  else if (e.target.closest('[data-mode]')) { c.unit = !c.unit; c.full = 0; c.cases = 0; c.partials = []; }
+  else return;
+  if (!g) return;
+  redrawCard(id); saveCount(id);
+});
+$('#invItems').addEventListener('input', (e) => {
+  const card = e.target.closest('.ic');
+  if (!card) return;
+  const id = card.dataset.id;
+  const { g, c } = invState(id);
+  if (e.target.dataset.part !== undefined) {
+    c.partials[Number(e.target.dataset.part)] = Number(e.target.value);
+    e.target.parentElement.querySelector('.pv').textContent = `${e.target.value} % · ${volTxt(Number(e.target.value) / 100 * g.packSize, g.unit)}`;
+  } else if (e.target.dataset.k) {
+    const v = Number(String(e.target.value).replace(',', '.'));
+    c[e.target.dataset.k] = Number.isFinite(v) && v >= 0 ? v : 0;
+  } else return;
+  const amount = countAmount(g, c);
+  card.classList.add('counted');
+  const tot = card.querySelector('.ic-tot');
+  tot.innerHTML = `<span>Summe</span><b class="num">${g.packSize && !c.unit ? `${nf(amount / g.packSize, 2)} ${esc(g.packLabel || 'Gebinde')} · ` : ''}${volTxt(amount, g.unit)}</b>`;
+  saveCount(id);
+});
+$('#invAreas').onclick = (e) => {
+  const a = e.target.closest('[data-a]')?.dataset.a;
+  if (!a) return;
+  inv.area = a; try { localStorage.setItem('pos-inv-area', a); } catch {}
+  renderInvScreen(); $('#invItems').scrollTop = 0;
+};
+$('#invFilter').onclick = (e) => { const f = e.target.closest('[data-f]')?.dataset.f; if (f) { inv.filter = f; renderInvScreen(); } };
+$('#invSearch').oninput = (e) => { inv.q = e.target.value.trim(); renderInvScreen(); };
+$('#invClose').onclick = closeInventoryScreen;
+$('#invAreaDone').onclick = async () => {
+  const cur = inv.view.progress.find((p) => p.area === inv.area);
+  try { inv.view = await api.call('POST', 'api/inventory-draft/area', { area: inv.area, done: !cur?.done }); renderInvScreen(); }
+  catch (err) { toast(err.message, true); }
+};
+$('#invMenu').onclick = () => {
+  const b = $('#invMenu');
+  if (!b.dataset.armed) { b.dataset.armed = '1'; b.textContent = 'Wirklich verwerfen?'; b.style.background = 'var(--danger)'; setTimeout(() => { delete b.dataset.armed; b.textContent = 'Verwerfen'; b.style.background = ''; }, 4000); return; }
+  api.call('DELETE', 'api/inventory-draft').then(() => { toast('Zählung verworfen'); closeInventoryScreen(); }).catch((err) => toast(err.message, true));
+};
+$('#invFinish').onclick = async () => {
+  const b = $('#invFinish');
+  await new Promise((r) => setTimeout(r, 400)); // laufende Speicherungen abwarten
+  const v = await api.call('GET', 'api/inventory-draft');
+  inv.view = v;
+  const countedIds = new Set(Object.values(v.draft.counts).flatMap((m) => Object.keys(m)));
+  const missing = state.ingredients.filter((g) => !countedIds.has(g.id)).length;
+  const openAreas = v.progress.filter((p) => !p.done).map((p) => p.area);
+  if (!countedIds.size) return toast('Noch nichts gezählt', true);
+  if (!b.dataset.armed) {
+    b.dataset.armed = '1';
+    b.textContent = `Abschließen: ${countedIds.size} gezählt${missing ? `, ${missing} ohne Zählung` : ''}${openAreas.length ? ` · offen: ${openAreas.join(', ')}` : ''}`;
+    b.style.background = 'var(--danger)';
+    setTimeout(() => { delete b.dataset.armed; b.textContent = 'Inventur abschließen'; b.style.background = ''; }, 6000);
+    return;
+  }
+  b.disabled = true;
+  try {
+    const res = await api.call('POST', 'api/inventory-draft/finish', {});
+    closeInventoryScreen(); loadInventories();
+    showInventory(res);
+  } catch (err) { toast(err.message, true); }
+  b.disabled = false; delete b.dataset.armed; b.textContent = 'Inventur abschließen'; b.style.background = '';
+};
+$('#areasEdit').onclick = () => {
+  openSheet(`<h3>Bereiche</h3><p class="hint">Wo wird gezählt? Zum Beispiel Bar, Lager, Kühlschrank, Auto. Jeder Helfer kann bei der Inventur seinen Bereich zählen.</p>
+    <label class="f"><span>Bereiche (durch Komma getrennt)</span><input class="input" id="areasIn" value="${esc((state.settings.areas || []).join(', '))}"></label>
+    <div class="actions two"><button class="btn" data-x="cancel">Abbrechen</button><button class="btn primary" data-x="ok">Speichern</button></div>`);
   $('#sheet').onclick = async (e) => {
     const x = e.target.closest('[data-x]')?.dataset.x;
     if (x === 'cancel') return closeSheet();
     if (x !== 'ok') return;
-    const lines = $$('#invRows .inv-row').map(countedOf);
-    if (lines.some((l) => Number.isNaN(l.counted))) return toast('Bitte nur Zahlen eingeben', true);
-    const counted = lines.filter((l) => l.counted != null);
-    if (!counted.length) return toast('Bitte mindestens eine Zutat zählen', true);
-    const noteVal = $('#invNote').value.trim();
-    // Zweistufig bestätigen, ohne das Fenster zu verlassen (Zählung bleibt erhalten)
-    const btn = e.target.closest('[data-x=ok]');
-    if (!btn.dataset.armed) {
-      btn.dataset.armed = '1';
-      btn.textContent = `${counted.length} von ${lines.length} gezählt – jetzt abschließen`;
-      btn.style.background = 'var(--danger)';
-      return;
-    }
-    btn.disabled = true;
-    try {
-      const inv = await api.call('POST', 'api/inventories', { note: noteVal, lines: counted.map((l) => ({ ingredientId: l.g.id, counted: l.counted })) });
-      await loadIngredients(); renderIngList(); loadInventories();
-      showInventory(inv);
-    } catch (err) { toast(err.message, true); btn.disabled = false; }
+    try { state.settings = await api.call('PUT', 'api/settings', { areas: $('#areasIn').value.split(',') }); closeSheet(); toast('Bereiche gespeichert'); renderInvCta(); }
+    catch (err) { toast(err.message, true); }
   };
 };
+
+// ---------------- Bruch & Verluste ----------------
+async function loadLosses() {
+  let r = { list: [] };
+  try { r = await api.call('GET', 'api/losses'); } catch {}
+  state.lossReasons = r.reasons || ['Bruch', 'Helfergetränk', 'Verschüttet', 'Abgelaufen', 'Sonstiges'];
+  $('#lossList').innerHTML = r.list.length ? r.list.slice(0, 10).map((l) => `
+    <li style="${l.undoneAt ? 'opacity:.5' : ''}"><div class="grow"><div class="t">${esc(l.reason)}: ${l.product ? `${l.product.qty} × ${esc(l.product.name)}` : l.items.map((i) => `${i.packSize && i.amount >= i.packSize ? `${nf(i.amount / i.packSize)} ${esc(i.packLabel)}` : amountTxt(i.amount, i.unit)} ${esc(i.name)}`).join(', ')}</div>
+      <div class="s num">${dateTime(l.at)}${l.value != null ? ` · ${eur(l.value)}` : ''}${l.note ? ` · ${esc(l.note)}` : ''}${l.undoneAt ? ' · rückgängig gemacht' : ''}</div></div>
+      ${l.undoneAt ? '' : `<button class="ghost" data-undoloss="${l.id}">Rückgängig</button>`}</li>`).join('')
+    : `<li><span class="hint">Noch nichts gebucht.</span></li>`;
+}
+$('#lossList').addEventListener('click', async (e) => {
+  const id = e.target.closest('[data-undoloss]')?.dataset.undoloss;
+  if (!id) return;
+  try { await api.call('DELETE', `api/losses/${id}`); toast('Rückgängig gemacht'); await loadIngredients(); renderIngList(); loadLosses(); }
+  catch (err) { toast(err.message, true); }
+});
+$('#lossStart').onclick = async () => {
+  await loadIngredients(); await loadLosses();
+  const drinks = state.products.filter((p) => p.recipe?.length);
+  let mode = drinks.length ? 'drink' : 'ing', reason = state.lossReasons[0], qty = 1, prodSel = drinks[0]?.id;
+  const draw = () => {
+    if ($('#lsProd')) prodSel = $('#lsProd').value;
+    openSheet(`<h3>Bruch &amp; Verluste</h3>
+      <p class="hint" style="margin-top:0">Was ist weg, ohne verkauft zu sein? Der Soll-Bestand wird automatisch korrigiert, damit die Inventur stimmt.</p>
+      <div class="cats" style="flex-wrap:wrap">${state.lossReasons.map((r) => `<button class="chip ${r === reason ? 'on' : ''}" data-r="${esc(r)}">${esc(r)}</button>`).join('')}</div>
+      <div class="seg"><button data-m="drink" class="${mode === 'drink' ? 'on' : ''}">Ganzes Getränk</button><button data-m="ing" class="${mode === 'ing' ? 'on' : ''}">Einzelne Zutat</button></div>
+      ${mode === 'drink' ? (drinks.length ? `<label class="f"><span>Getränk (laut Rezept)</span><select class="input" id="lsProd" onchange="this.dataset.v=this.value">${drinks.map((p) => `<option value="${p.id}" ${p.id === prodSel ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
+        <div class="ic-row"><span class="lbl">Anzahl</span><span class="qty"><button data-q="-1">−</button><span class="num" style="min-width:32px;text-align:center;font-weight:800">${qty}</span><button data-q="1">+</button></span></div>`
+        : '<p class="hint">Noch kein Getränk mit Rezept.</p>')
+      : `<label class="f"><span>Zutat</span><select class="input" id="lsIng">${state.ingredients.map((g) => `<option value="${g.id}">${esc(g.name)}</option>`).join('')}</select></label>
+        <div class="row"><input class="input num" id="lsAmt" inputmode="decimal" placeholder="Menge" style="flex:1"><select class="input" id="lsUnit" style="width:130px"></select></div>`}
+      <label class="f"><span>Notiz (optional)</span><input class="input" id="lsNote" placeholder="z. B. Flasche runtergefallen"></label>
+      <div class="actions two"><button class="btn" data-x="cancel">Abbrechen</button><button class="btn danger" data-x="ok">Verlust buchen</button></div>`);
+    const fillUnits = () => {
+      const g = state.ingredients.find((x) => x.id === $('#lsIng')?.value);
+      if (!g) return;
+      $('#lsUnit').innerHTML = `<option value="unit">${esc(g.unit)}</option>${g.packSize ? `<option value="pack" ${COUNT_UNITS.includes(g.unit) ? '' : 'selected'}>${esc(g.packLabel || 'Gebinde')}</option>` : ''}`;
+    };
+    fillUnits();
+    $('#sheet').onchange = (e) => { if (e.target.id === 'lsIng') fillUnits(); };
+    $('#sheet').onclick = onClick;
+  };
+  const onClick = async (e) => {
+    const r = e.target.closest('[data-r]')?.dataset.r;
+    const m = e.target.closest('[data-m]')?.dataset.m;
+    const q = e.target.closest('[data-q]')?.dataset.q;
+    if (r) { reason = r; return draw(); }
+    if (m) { mode = m; return draw(); }
+    if (q) { qty = Math.max(1, qty + Number(q)); return draw(); }
+    const x = e.target.closest('[data-x]')?.dataset.x;
+    if (x === 'cancel') return closeSheet();
+    if (x !== 'ok') return;
+    const body = { reason, note: $('#lsNote').value.trim() };
+    if (mode === 'drink') { if (!$('#lsProd')) return; body.productId = $('#lsProd').value; body.qty = qty; }
+    else {
+      const g = state.ingredients.find((y) => y.id === $('#lsIng').value);
+      const v = Number(String($('#lsAmt').value).replace(',', '.'));
+      if (!(v > 0)) return toast('Bitte Menge eingeben', true);
+      body.items = [{ ingredientId: g.id, amount: $('#lsUnit').value === 'pack' ? v * g.packSize : v }];
+    }
+    try {
+      const l = await api.call('POST', 'api/losses', body);
+      closeSheet(); toast(`${l.reason} gebucht${l.value != null ? ` · ${eur(l.value)}` : ''}`);
+      await loadIngredients(); if (state.view === 'products') { renderIngList(); loadLosses(); }
+    } catch (err) { toast(err.message, true); }
+  };
+  draw();
+};
+
 function inventoryHtml(v) {
   return `<div class="receipt num">
     <div class="c"><b>${esc(state.settings.shopName || 'Kasse')}</b></div>
@@ -1925,13 +2204,33 @@ function inventoryHtml(v) {
       <div class="r"><span>&nbsp;Ist</span><span>${invQty(l.counted, l)}${l.packSize ? ` (${amountTxt(l.counted, l.unit)})` : ''}</span></div>
       ${l.expected != null ? `<div class="r"><span>&nbsp;Soll</span><span>${amountTxt(Math.max(0, l.expected), l.unit)}</span></div>
       <div class="r"><span>&nbsp;Differenz</span><span>${diffTxt(l.diff, l)}${l.diffValue != null && l.diffValue !== 0 ? ` · ${fmtDiff(l.diffValue)}` : ''}</span></div>` : ''}
+      ${l.areas && Object.keys(l.areas).length > 1 ? Object.entries(l.areas).map(([a, amt]) => `<div class="r" style="color:#777;font-size:12px"><span>&nbsp;&nbsp;${esc(a)}</span><span>${invQty(amt, l)}</span></div>`).join('') : ''}
+      ${l.drinks ? `<div class="r" style="color:#777;font-size:12px"><span>&nbsp;&nbsp;entspricht</span><span>≈ ${nf(l.drinks.count, 1)} × ${esc(l.drinks.name)}</span></div>` : ''}
       ${l.value != null ? `<div class="r"><span>&nbsp;Warenwert</span><span>${eur(l.value)}</span></div>` : ''}`).join('')}
+    ${v.byArea?.some((r) => r.hasValue) ? `<hr>${v.byArea.map((r) => `<div class="r"><span>Bereich ${esc(r.name)}</span><span>${eur(r.value)}</span></div>`).join('')}` : ''}
+    ${v.byCategory?.some((r) => r.hasValue) ? `<hr>${v.byCategory.filter((r) => r.hasValue).map((r) => `<div class="r"><span>${esc(r.name)}</span><span>${eur(r.value)}</span></div>`).join('')}` : ''}
     <hr>${v.totalValue != null ? `<div class="r tot"><span>WARENWERT</span><span>${eur(v.totalValue)}</span></div>` : ''}
     ${v.diffValue != null ? `<div class="r tot"><span>DIFFERENZ</span><span>${fmtDiff(v.diffValue)}</span></div>` : ''}
   </div>`;
 }
+function inventorySummaryHtml(v) {
+  const diffs = v.lines.filter((l) => l.diff != null && Math.abs(l.diff) > 0.001).sort((a, b) => (a.diffValue ?? a.diff) - (b.diffValue ?? b.diff));
+  const tbl = (rows, title) => rows?.length && rows.some((r) => r.hasValue) ? `<h2 class="sec" style="margin-top:14px">${title}</h2><table class="htable num" style="margin-top:0">
+    <tr><th>${title.replace('Warenwert je ', '')}</th><th>Warenwert</th><th>Differenz</th></tr>
+    ${rows.map((r) => `<tr><td>${esc(r.name)}</td><td>${r.hasValue ? eur(r.value) : '–'}</td><td class="${r.diffValue < 0 ? 'ing-low' : ''}">${r.hasValue ? fmtDiff(r.diffValue) : '–'}</td></tr>`).join('')}</table>` : '';
+  return `<div class="inv-sum">
+      <div class="stat"><div class="k">Warenwert</div><div class="v num">${v.totalValue != null ? eur(v.totalValue) : '–'}</div></div>
+      <div class="stat"><div class="k">Differenz</div><div class="v num ${v.diffValue < 0 ? 'ing-low' : ''}">${v.diffValue != null ? fmtDiff(v.diffValue) : '–'}</div></div>
+      <div class="stat"><div class="k">Gezählt</div><div class="v num">${v.lines.length}</div></div></div>
+    ${diffs.length ? `<h2 class="sec" style="margin-top:6px">Abweichungen</h2><ul class="list">${diffs.map((l) => `<li><div class="grow"><div class="t">${esc(l.name)}</div>
+      <div class="s num">Soll ${amountTxt(Math.max(0, l.expected), l.unit)} · Ist ${amountTxt(l.counted, l.unit)}${l.drinks ? ` · <span class="drinks">≈ ${nf(l.drinks.count, 1)} × ${esc(l.drinks.name)}</span>` : ''}</div></div>
+      <strong class="num ${l.diff < 0 ? 'ing-low' : ''}">${diffTxt(l.diff, l)}${l.diffValue ? `<div class="s" style="text-align:right">${fmtDiff(l.diffValue)}</div>` : ''}</strong></li>`).join('')}</ul>` : '<p class="hint">Keine Abweichungen zum Soll-Bestand (oder kein Soll erfasst).</p>'}
+    ${tbl(v.byArea, 'Warenwert je Bereich')}${tbl(v.byCategory, 'Warenwert je Kategorie')}
+    <p class="hint" style="margin:14px 0 6px">Beleg zum Drucken:</p>`;
+}
 function showInventory(v) {
   openSheet(`<div class="row between" style="margin-bottom:12px"><h3>Inventur ${v.number}</h3><span class="hint">${dateTime(v.at)}</span></div>
+    ${inventorySummaryHtml(v)}
     ${inventoryHtml(v)}
     <div class="actions" style="grid-template-columns:1fr 1fr 1fr"><button class="btn" data-x="print">Drucken</button><button class="btn" data-x="csv">CSV</button><button class="btn primary" data-x="close">Schließen</button></div>`);
   $('#sheet').onclick = (e) => {
@@ -1941,9 +2240,12 @@ function showInventory(v) {
     if (x === 'csv') {
       const m = (c) => (c == null ? '' : (c / 100).toFixed(2).replace('.', ','));
       const rows = [['Inventur', v.number, new Date(v.at).toLocaleString('de-DE'), v.note || ''], [],
-        ['Zutat', 'Einheit', 'Soll', 'Ist', 'Differenz', 'Gebinde', 'Ist in Gebinden', 'Preis je Gebinde', 'Warenwert', 'Differenz €'],
-        ...v.lines.map((l) => [l.name, l.unit, l.expected == null ? '' : nf(l.expected), nf(l.counted), l.diff == null ? '' : nf(l.diff),
-          l.packSize ? `${nf(l.packSize)} ${l.unit} ${l.packLabel}` : '', l.packSize ? nf(l.counted / l.packSize) : '', m(l.packPrice), m(l.value), m(l.diffValue)]),
+        ['Zutat', 'Kategorie', 'Einheit', 'Soll', 'Ist', 'Differenz', 'Gebinde', 'Ist in Gebinden', 'Preis je Gebinde', 'Warenwert', 'Differenz €', 'entspricht', 'je Bereich'],
+        ...v.lines.map((l) => [l.name, l.category || '', l.unit, l.expected == null ? '' : nf(l.expected), nf(l.counted), l.diff == null ? '' : nf(l.diff),
+          l.packSize ? `${nf(l.packSize)} ${l.unit} ${l.packLabel}` : '', l.packSize ? nf(l.counted / l.packSize) : '', m(l.packPrice), m(l.value), m(l.diffValue),
+          l.drinks ? `${nf(l.drinks.count, 1)} x ${l.drinks.name}` : '', l.areas ? Object.entries(l.areas).map(([a, x]) => `${a}: ${nf(x)}`).join(', ') : '']),
+        [], ['Bereich', 'Warenwert', 'Differenz'], ...(v.byArea || []).map((r) => [r.name, m(r.value), m(r.diffValue)]),
+        [], ['Kategorie', 'Warenwert', 'Differenz'], ...(v.byCategory || []).map((r) => [r.name, m(r.value), m(r.diffValue)]),
         [], ['Warenwert gesamt', m(v.totalValue)], ['Differenz gesamt', m(v.diffValue)]];
       const csv = '\ufeff' + rows.map((r) => r.map((c) => `"${String(c ?? '').replace(/"/g, '""')}"`).join(';')).join('\r\n');
       const name = `inventur-${v.number}.csv`;

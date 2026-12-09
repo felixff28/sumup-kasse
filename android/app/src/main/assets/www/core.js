@@ -22,15 +22,20 @@ export const depositLabel = (d, ret = false) => {
 };
 
 // Beispiel-Zutaten für einen Cocktailstand (Gebinde = Flasche/Packung zum Einkaufen)
+// [Name, Einheit, Gebindegröße, Gebinde, Kategorie, Gebinde je Karton]
 export const SAMPLE_INGREDIENTS = [
-  ['Rum weiß', 'cl', 70, 'Flasche'], ['Rum braun', 'cl', 70, 'Flasche'], ['Cachaça', 'cl', 70, 'Flasche'],
-  ['Wodka', 'cl', 70, 'Flasche'], ['Gin', 'cl', 70, 'Flasche'], ['Tequila', 'cl', 70, 'Flasche'],
-  ['Aperol', 'cl', 100, 'Flasche'], ['Prosecco', 'cl', 75, 'Flasche'], ['Holunderblütensirup', 'cl', 70, 'Flasche'],
-  ['Zuckersirup', 'cl', 70, 'Flasche'], ['Limettensaft', 'cl', 100, 'Flasche'], ['Ananassaft', 'cl', 100, 'Packung'],
-  ['Maracujasaft', 'cl', 100, 'Packung'], ['Kokossirup', 'cl', 70, 'Flasche'], ['Sodawasser', 'cl', 100, 'Flasche'],
-  ['Tonic Water', 'cl', 100, 'Flasche'], ['Limetten', 'Stück', 50, 'Netz'], ['Minze', 'Zweig', 20, 'Bund'],
-  ['Rohrzucker', 'g', 1000, 'Packung'], ['Crushed Ice', 'g', 10000, 'Sack'],
+  ['Rum weiß', 'cl', 70, 'Flasche', 'Spirituosen', 6], ['Rum braun', 'cl', 70, 'Flasche', 'Spirituosen', 6],
+  ['Cachaça', 'cl', 70, 'Flasche', 'Spirituosen', 6], ['Wodka', 'cl', 70, 'Flasche', 'Spirituosen', 6],
+  ['Gin', 'cl', 70, 'Flasche', 'Spirituosen', 6], ['Tequila', 'cl', 70, 'Flasche', 'Spirituosen', 6],
+  ['Aperol', 'cl', 100, 'Flasche', 'Spirituosen', 6], ['Prosecco', 'cl', 75, 'Flasche', 'Wein & Sekt', 6],
+  ['Holunderblütensirup', 'cl', 70, 'Flasche', 'Sirupe', 6], ['Zuckersirup', 'cl', 70, 'Flasche', 'Sirupe', 6],
+  ['Kokossirup', 'cl', 70, 'Flasche', 'Sirupe', 6], ['Limettensaft', 'cl', 100, 'Flasche', 'Säfte', 6],
+  ['Ananassaft', 'cl', 100, 'Packung', 'Säfte', 12], ['Maracujasaft', 'cl', 100, 'Packung', 'Säfte', 12],
+  ['Sodawasser', 'cl', 100, 'Flasche', 'Mixer', 6], ['Tonic Water', 'cl', 100, 'Flasche', 'Mixer', 6],
+  ['Limetten', 'Stück', 50, 'Netz', 'Obst & Kräuter', null], ['Minze', 'Zweig', 20, 'Bund', 'Obst & Kräuter', null],
+  ['Rohrzucker', 'g', 1000, 'Packung', 'Sonstiges', 10], ['Crushed Ice', 'g', 10000, 'Sack', 'Sonstiges', null],
 ];
+export const LOSS_REASONS = ['Bruch', 'Helfergetränk', 'Verschüttet', 'Abgelaufen', 'Sonstiges'];
 
 export function seedDb() {
   const p = (name, price, category, color, vat) => ({
@@ -116,6 +121,17 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
   db.ingredients ||= [];
   db.inventories ||= [];
   db.purchases ||= [];
+  db.losses ||= [];
+  db.invDraft ||= null;
+  db.settings.areas ||= ['Bar', 'Lager'];
+  // Bestehende Zutaten: Kategorie/Karton aus der Beispielliste ergänzen
+  for (const g of db.ingredients) {
+    if (g.category === undefined) {
+      const smp = SAMPLE_INGREDIENTS.find((x) => x[0].toLowerCase() === g.name.toLowerCase());
+      g.category = smp ? smp[4] : 'Sonstiges';
+      if (g.caseSize === undefined) g.caseSize = smp ? smp[5] : null;
+    }
+  }
   // Bestehende Daten: Artikel der Kategorie „Speisen“ gehen standardmäßig in die Küche
   for (const p of db.products) if (p.kitchen === undefined) p.kitchen = (p.category || '') === 'Speisen';
   db.settings.noVat ??= true;
@@ -505,6 +521,12 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
         if (body.receiptFooter !== undefined) db.settings.receiptFooter = String(body.receiptFooter).slice(0, 300);
         if (['switch', 'cloud'].includes(body.cardMode)) db.settings.cardMode = body.cardMode;
         if (body.noVat !== undefined) db.settings.noVat = Boolean(body.noVat);
+        if (Array.isArray(body.areas)) {
+          const a = [...new Set(body.areas.map((x) => String(x).trim().slice(0, 30)).filter(Boolean))].slice(0, 12);
+          if (!a.length) throw httpError(400, 'Mindestens ein Bereich nötig');
+          db.settings.areas = a;
+          for (const g of db.ingredients) if (g.areas) { g.areas = g.areas.filter((x) => a.includes(x)); if (!g.areas.length) g.areas = null; }
+        }
         if (body.vatNote !== undefined) db.settings.vatNote = String(body.vatNote).slice(0, 200);
         if (Array.isArray(body.depositTypes)) {
           const list = body.depositTypes.slice(0, 30).map((d) => {
@@ -752,15 +774,21 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
         if (b.packSize !== undefined) { const n = Number(b.packSize); out.packSize = Number.isFinite(n) && n > 0 ? round2(n) : null; }
         if (b.packLabel !== undefined) out.packLabel = String(b.packLabel || '').trim().slice(0, 20);
         if (b.packPrice !== undefined) { const n = Math.round(Number(b.packPrice)); out.packPrice = Number.isFinite(n) && n > 0 ? n : null; }
+        if (b.category !== undefined) out.category = String(b.category || '').trim().slice(0, 30) || 'Sonstiges';
+        if (b.caseSize !== undefined) { const n = Math.round(Number(b.caseSize)); out.caseSize = Number.isFinite(n) && n > 1 ? n : null; }
+        if (b.areas !== undefined) {
+          const a = Array.isArray(b.areas) ? b.areas.filter((x) => db.settings.areas.includes(x)) : [];
+          out.areas = a.length && a.length < db.settings.areas.length ? a : null; // null = in allen Bereichen
+        }
         return out;
       };
       const find = (gid) => { const g = ingById(gid); if (!g) throw httpError(404, 'Zutat nicht gefunden'); return g; };
       if (method === 'GET' && !id) return db.ingredients.map(ingredientView).sort((a, b) => a.name.localeCompare(b.name));
       if (method === 'POST' && id === 'sample') {
         let added = 0;
-        for (const [name, unit, packSize, packLabel] of SAMPLE_INGREDIENTS) {
+        for (const [name, unit, packSize, packLabel, category, caseSize] of SAMPLE_INGREDIENTS) {
           if (db.ingredients.some((g) => g.name.toLowerCase() === name.toLowerCase())) continue;
-          db.ingredients.push({ id: uid('ing'), name, unit, packSize, packLabel, stock: null, stockAt: null });
+          db.ingredients.push({ id: uid('ing'), name, unit, packSize, packLabel, category, caseSize, areas: null, stock: null, stockAt: null });
           added++;
         }
         await save();
@@ -846,8 +874,59 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
     }
 
     // ---------- Inventur ----------
+    const valueOf = (amount, g) => (g.packPrice && g.packSize ? Math.round((amount / g.packSize) * g.packPrice) : null);
+    // Abweichung in Getränken ausdrücken: das meistverkaufte Rezept mit dieser Zutat
+    const drinkFor = (gid) => {
+      const sold = {};
+      for (const o of db.orders) if (o.status === 'paid') for (const i of o.items) if (i.productId && !i.kind) sold[i.productId] = (sold[i.productId] || 0) + i.qty;
+      const cands = db.products.map((p) => ({ p, r: p.recipe?.find((r) => r.ingredientId === gid) })).filter((x) => x.r && x.r.amount > 0)
+        .sort((a, b) => (sold[b.p.id] || 0) - (sold[a.p.id] || 0));
+      return cands[0] ? { name: cands[0].p.name, per: cands[0].r.amount } : null;
+    };
+    async function createInventory(inputs, note) {
+      const at = new Date().toISOString();
+      const lines = [];
+      for (const l of inputs) {
+        const g = ingById(String(l.ingredientId));
+        if (!g) continue;
+        const counted = Number(l.counted);
+        if (!Number.isFinite(counted) || counted < 0) throw httpError(400, `Zählung für ${g.name} ungültig`);
+        const expected = ingredientView(g).remaining;
+        const diff = expected == null ? null : round2(counted - expected);
+        const drink = diff ? drinkFor(g.id) : null;
+        lines.push({
+          ingredientId: g.id, name: g.name, unit: g.unit, category: g.category || 'Sonstiges',
+          packSize: g.packSize || null, packLabel: g.packLabel || '', packPrice: g.packPrice || null,
+          expected, counted: round2(counted), diff,
+          value: valueOf(counted, g), diffValue: diff == null ? null : valueOf(diff, g),
+          areas: l.areas || null,
+          drinks: drink && diff ? { name: drink.name, count: Math.round((Math.abs(diff) / drink.per) * 10) / 10 } : null,
+        });
+      }
+      if (!lines.length) throw httpError(400, 'Bitte mindestens eine Zutat zählen');
+      const sumNullable = (arr, k) => (arr.some((x) => x[k] != null) ? arr.reduce((t, x) => t + (x[k] || 0), 0) : null);
+      const group = (keyFn) => {
+        const m = {};
+        for (const l of lines) for (const [k, share] of keyFn(l)) {
+          m[k] ||= { name: k, value: 0, diffValue: 0, hasValue: false };
+          if (l.value != null) { m[k].value += Math.round(l.value * share); m[k].hasValue = true; }
+          if (l.diffValue != null) m[k].diffValue += Math.round(l.diffValue * share);
+        }
+        return Object.values(m).sort((a, b) => b.value - a.value);
+      };
+      const inv = {
+        id: uid('inv'), number: db.inventories.length + 1, at, note: String(note || '').slice(0, 300), lines,
+        totalValue: sumNullable(lines, 'value'), diffValue: sumNullable(lines, 'diffValue'),
+        byCategory: group((l) => [[l.category, 1]]),
+        // Warenwert je Bereich anteilig nach gezählter Menge
+        byArea: group((l) => (l.areas && l.counted > 0 ? Object.entries(l.areas).map(([a, amt]) => [a, amt / l.counted]) : [])),
+      };
+      for (const l of lines) { const g = ingById(l.ingredientId); g.stock = l.counted; g.stockAt = at; }
+      db.inventories.push(inv);
+      await save();
+      return inv;
+    }
     if (res === 'inventories') {
-      const valueOf = (amount, g) => (g.packPrice && g.packSize ? Math.round((amount / g.packSize) * g.packPrice) : null);
       if (method === 'GET' && !id) {
         return db.inventories.slice().reverse().map((v) => ({
           id: v.id, number: v.number, at: v.at, note: v.note, lines: v.lines.length,
@@ -861,35 +940,131 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
       }
       if (method === 'POST' && !id) {
         if (!Array.isArray(body.lines)) throw httpError(400, 'Keine Zählung');
-        const at = new Date().toISOString();
-        const lines = [];
-        for (const l of body.lines) {
-          if (l.counted === null || l.counted === undefined || l.counted === '') continue;
-          const g = ingById(String(l.ingredientId));
-          if (!g) continue;
-          const counted = Number(l.counted);
-          if (!Number.isFinite(counted) || counted < 0) throw httpError(400, `Zählung für ${g.name} ungültig`);
-          const v = ingredientView(g);
-          const expected = v.remaining;
-          const diff = expected == null ? null : round2(counted - expected);
-          lines.push({
-            ingredientId: g.id, name: g.name, unit: g.unit, packSize: g.packSize || null, packLabel: g.packLabel || '',
-            packPrice: g.packPrice || null, expected, counted: round2(counted), diff,
-            value: valueOf(counted, g), diffValue: diff == null ? null : valueOf(diff, g),
-          });
+        return createInventory(body.lines.filter((l) => l.counted !== null && l.counted !== undefined && l.counted !== ''), body.note);
+      }
+    }
+
+    // Gemeinsame Zählung: mehrere Geräte zählen gleichzeitig, jedes in seinem Bereich
+    if (res === 'inventory-draft') {
+      const inArea = (g, area) => !g.areas || !g.areas.length || g.areas.includes(area);
+      const amountOf = (g, c) => {
+        if (!g.packSize || c.unit) return round2(Number(c.full) || 0); // in Einheiten gezählt (z. B. Zweige, Stück)
+        const full = (Number(c.full) || 0) + (Number(c.cases) || 0) * (g.caseSize || 0);
+        const part = (c.partials || []).reduce((t, x) => t + (Number(x) || 0), 0) / 100;
+        return round2((full + part) * g.packSize);
+      };
+      const view = () => {
+        const d = db.invDraft;
+        if (!d) return { draft: null, areas: db.settings.areas };
+        const progress = db.settings.areas.map((a) => ({
+          area: a,
+          total: db.ingredients.filter((g) => inArea(g, a)).length,
+          counted: Object.keys(d.counts[a] || {}).filter((gid) => ingById(gid) && inArea(ingById(gid), a)).length,
+          done: d.doneAreas.includes(a),
+        }));
+        return { draft: d, areas: db.settings.areas, progress };
+      };
+      if (method === 'GET' && !id) return view();
+      if (method === 'POST' && !id) {
+        if (!db.invDraft) {
+          db.invDraft = { id: uid('dr'), startedAt: new Date().toISOString(), note: String(body.note || '').slice(0, 200), counts: {}, doneAreas: [], updatedAt: new Date().toISOString() };
+          await save();
         }
-        if (!lines.length) throw httpError(400, 'Bitte mindestens eine Zutat zählen');
-        const sumNullable = (k) => (lines.some((l) => l[k] != null) ? lines.reduce((s, l) => s + (l[k] || 0), 0) : null);
-        const inv = {
-          id: uid('inv'), number: db.inventories.length + 1, at,
-          note: String(body.note || '').slice(0, 300), lines,
-          totalValue: sumNullable('value'), diffValue: sumNullable('diffValue'),
-        };
-        // Gezählte Mengen werden der neue Bestand
-        for (const l of lines) { const g = ingById(l.ingredientId); g.stock = l.counted; g.stockAt = at; }
-        db.inventories.push(inv);
+        return view();
+      }
+      const d = db.invDraft;
+      if (!d) throw httpError(400, 'Keine Inventur offen');
+      if (method === 'PUT' && id === 'count') {
+        const area = String(body.area || '');
+        if (!db.settings.areas.includes(area)) throw httpError(400, 'Unbekannter Bereich');
+        const g = ingById(String(body.ingredientId));
+        if (!g) throw httpError(404, 'Zutat nicht gefunden');
+        d.counts[area] ||= {};
+        if (body.clear) delete d.counts[area][g.id];
+        else {
+          const num = (v, max) => { const n = Number(v); if (!Number.isFinite(n) || n < 0 || n > max) throw httpError(400, 'Zahl ungültig'); return round2(n); };
+          const partials = Array.isArray(body.partials) ? body.partials.slice(0, 20).map((x) => num(x, 100)) : [];
+          d.counts[area][g.id] = { full: num(body.full || 0, 1000000), cases: num(body.cases || 0, 10000), partials, unit: Boolean(body.unit), by: String(body.by || '').slice(0, 30), at: new Date().toISOString() };
+        }
+        d.updatedAt = new Date().toISOString();
+        await save();
+        return { ok: true, amount: d.counts[area][g.id] ? amountOf(g, d.counts[area][g.id]) : null, progress: view().progress };
+      }
+      if (method === 'POST' && id === 'area') {
+        const area = String(body.area || '');
+        d.doneAreas = d.doneAreas.filter((a) => a !== area);
+        if (body.done) d.doneAreas.push(area);
+        d.updatedAt = new Date().toISOString();
+        await save();
+        return view();
+      }
+      if (method === 'POST' && id === 'finish') {
+        const totals = {};
+        for (const [area, map] of Object.entries(d.counts)) {
+          if (!db.settings.areas.includes(area)) continue;
+          for (const [gid, c] of Object.entries(map)) {
+            const g = ingById(gid);
+            if (!g || !inArea(g, area)) continue;
+            const amt = amountOf(g, c);
+            totals[gid] ||= { ingredientId: gid, counted: 0, areas: {} };
+            totals[gid].counted = round2(totals[gid].counted + amt);
+            totals[gid].areas[area] = amt;
+          }
+        }
+        const inv = await createInventory(Object.values(totals), body.note ?? d.note);
+        db.invDraft = null;
         await save();
         return inv;
+      }
+      if (method === 'DELETE' && !id) { db.invDraft = null; await save(); return { ok: true }; }
+    }
+
+    // ---------- Bruch & Verluste ----------
+    if (res === 'losses') {
+      if (method === 'GET' && !id) return { reasons: LOSS_REASONS, list: db.losses.slice(-30).reverse() };
+      if (method === 'POST' && !id) {
+        const reason = String(body.reason || 'Sonstiges').trim().slice(0, 40) || 'Sonstiges';
+        let list = Array.isArray(body.items) ? body.items : [];
+        // Ganzes Getränk (z. B. Helfergetränk): Rezeptmengen × Anzahl
+        if (body.productId) {
+          const p = findProduct(body.productId);
+          const qty = Math.max(1, Math.min(999, Math.floor(Number(body.qty) || 1)));
+          if (!p.recipe?.length) throw httpError(400, `${p.name} hat kein Rezept`);
+          list = list.concat(p.recipe.map((r) => ({ ingredientId: r.ingredientId, amount: r.amount * qty })));
+        }
+        const at = new Date().toISOString();
+        const merged = {};
+        for (const it of list) {
+          const g = ingById(String(it.ingredientId));
+          if (!g) throw httpError(404, 'Zutat nicht gefunden');
+          const n = Number(it.amount);
+          if (!Number.isFinite(n) || n < 0) throw httpError(400, `Menge für ${g.name} ungültig`);
+          if (n > 0) merged[g.id] = (merged[g.id] || 0) + n;
+        }
+        const items = Object.entries(merged).map(([gid, n]) => {
+          const g = ingById(gid);
+          if (g.stock != null) g.stock = round2(g.stock - n);
+          return { ingredientId: g.id, name: g.name, unit: g.unit, amount: round2(n), packSize: g.packSize || null, packLabel: g.packLabel || '', value: valueOf(n, g), tracked: g.stock != null };
+        });
+        if (!items.length) throw httpError(400, 'Keine Mengen angegeben');
+        const loss = {
+          id: uid('loss'), at, reason, note: String(body.note || '').slice(0, 200), items,
+          product: body.productId ? { name: findProduct(body.productId).name, qty: Math.max(1, Math.floor(Number(body.qty) || 1)) } : null,
+          value: items.some((x) => x.value != null) ? items.reduce((t, x) => t + (x.value || 0), 0) : null,
+        };
+        db.losses.push(loss);
+        await save();
+        return loss;
+      }
+      if (method === 'DELETE' && id) {
+        const l = db.losses.find((x) => x.id === id);
+        if (!l) throw httpError(404, 'Eintrag nicht gefunden');
+        if (!l.undoneAt) {
+          for (const it of l.items) { const g = ingById(it.ingredientId); if (g && g.stock != null && it.tracked) g.stock = round2(g.stock + it.amount); }
+          l.undoneAt = new Date().toISOString();
+          await save();
+        }
+        return l;
       }
     }
 
