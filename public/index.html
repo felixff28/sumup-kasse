@@ -59,6 +59,12 @@ main{overflow:hidden;position:relative;display:flex;flex-direction:column;min-he
 .inv-row select.input{text-align:left;padding:0 6px;font-size:14px}
 .inv-row .d-minus{color:var(--danger);font-weight:700}
 .inv-row .d-plus{color:var(--warn);font-weight:700}
+.buy-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}
+.buy-row .nm{font-weight:650;overflow-wrap:anywhere}
+.buy-row .sub{font-size:12.5px;color:var(--muted)}
+.buy-row .qty input{width:58px;height:36px;text-align:center;border:1px solid var(--line);border-radius:8px;font-size:16px;background:#fff}
+.buy-row.on .nm{color:var(--accent)}
+.plus1{padding:6px 10px;border-radius:999px;background:var(--surface-2);font-size:13px;font-weight:700;white-space:nowrap}
 .rec-row{display:grid;grid-template-columns:minmax(0,1fr) 78px 52px 32px;gap:6px;align-items:center;margin-bottom:6px}
 .rec-row .input{height:40px;font-size:15px;padding:0 8px}
 .rec-row .u{font-size:13px;color:var(--muted)}
@@ -377,7 +383,9 @@ textarea.input{height:auto;padding:10px 12px;min-height:70px;resize:vertical}
           </div>
           <p class="hint">Rezepte legst du beim Artikel fest (Artikel antippen → Rezept). Mit Bestand zeigt die Kasse, wie viel noch da ist.</p>
           <ul class="list" id="ingList"></ul>
-          <div class="row" style="margin-top:14px;flex-wrap:wrap"><button class="btn sm primary" id="invStart">Inventur starten</button></div>
+          <div class="row" style="margin-top:14px;flex-wrap:wrap"><button class="btn sm primary" id="buyStart">Nachkauf buchen</button><button class="btn sm" id="invStart">Inventur starten</button></div>
+          <h2 class="sec">Letzte Nachkäufe</h2>
+          <ul class="list" id="buyList"></ul>
           <h2 class="sec">Inventuren</h2>
           <ul class="list" id="invList"></ul>
         </div>
@@ -1419,6 +1427,10 @@ async function loadEvent() {
     $('#shopList').innerHTML = shoppingHtml(shoppingList(evData.usage, state.shopDays, state.shopBuf));
   };
   $('#shopDays').oninput = $('#shopBuf').oninput = upd;
+  $('#shopBuy').onclick = () => {
+    const list = shoppingList(evData.usage, state.shopDays || 1, state.shopBuf ?? 15).filter((x) => x.missing > 0);
+    openPurchase(Object.fromEntries(list.map((r) => [r.id, r.packSize ? r.packsBuy : Math.ceil(r.missing)])));
+  };
   $('#shopPrint').onclick = () => {
     const list = shoppingList(evData.usage, state.shopDays || 1, state.shopBuf ?? 15).filter((x) => x.missing > 0);
     $('#printArea').innerHTML = `<div class="receipt num"><div class="c"><b>${esc(state.settings.shopName || 'Kasse')}</b></div>
@@ -1475,7 +1487,7 @@ function eventHtml(r) {
       </div>
       <p class="hint">Bedarf = Ø-Verbrauch je Verkaufstag × Tage + Puffer. Erfasster Restbestand wird abgezogen, Gebinde werden aufgerundet.</p>
       <div id="shopList">${shoppingHtml(shoppingList(r.usage, state.shopDays || 1, state.shopBuf ?? 15))}</div>
-      <button class="btn sm" id="shopPrint" style="margin-top:10px">Einkaufsliste drucken</button>
+      <div class="row" style="margin-top:10px;flex-wrap:wrap"><button class="btn sm" id="shopPrint">Einkaufsliste drucken</button><button class="btn sm primary" id="shopBuy">Eingekauft – als Nachkauf buchen</button></div>
     </div>
 
     ${r.closings.length ? `<h2 class="sec">Kassenabschlüsse</h2>
@@ -1632,7 +1644,7 @@ function setProdMode(m) {
   $$('#prodSeg button').forEach((b) => b.classList.toggle('on', b.dataset.m === m));
   $('#itemsView').hidden = m !== 'items';
   $('#ingsView').hidden = m !== 'ings';
-  if (m === 'ings') { loadIngredients().then(renderIngList); loadInventories(); }
+  if (m === 'ings') { loadIngredients().then(renderIngList); loadInventories(); loadPurchases(); }
 }
 $('#prodSeg').onclick = (e) => { const m = e.target.closest('[data-m]')?.dataset.m; if (m) setProdMode(m); };
 function renderIngList() {
@@ -1643,6 +1655,7 @@ function renderIngList() {
         <div class="s num">${esc(g.unit)}${g.packSize ? ` · ${esc(g.packLabel || 'Gebinde')} ${nf(g.packSize)} ${esc(g.unit)}` : ''}
         · in ${state.products.filter((p) => p.recipe?.some((r) => r.ingredientId === g.id)).length} Rezept(en)</div></div>
       ${g.remaining != null ? `<div style="text-align:right" class="num ${g.low || g.remaining <= 0 ? 'ing-low' : ''}"><div><b>${amountTxt(Math.max(0, g.remaining), g.unit)}</b></div><div class="s">${packTxt(Math.max(0, g.remaining) / (g.packSize || 1), g)}</div></div>` : '<span class="hint">kein Bestand</span>'}
+      ${g.packSize ? `<button class="plus1" data-plus="${g.id}" title="1 ${esc(g.packLabel || 'Gebinde')} nachgekauft">+1 ${esc(g.packLabel || 'Gebinde')}</button>` : ''}
     </li>`).join('')
     : `<li style="display:block"><p class="hint" style="margin-top:0">Noch keine Zutaten.</p><button class="btn sm primary" id="ingSample">Typische Cocktail-Zutaten anlegen</button></li>`;
   const sb = $('#ingSample');
@@ -1651,7 +1664,17 @@ function renderIngList() {
     catch (err) { toast(err.message, true); }
   };
 }
-$('#ingList').addEventListener('click', (e) => {
+$('#ingList').addEventListener('click', async (e) => {
+  const plus = e.target.closest('[data-plus]');
+  if (plus) {
+    const g = state.ingredients.find((x) => x.id === plus.dataset.plus);
+    try {
+      await api.call('POST', 'api/ingredients/receive', { items: [{ ingredientId: g.id, amount: g.packSize }] });
+      toast(`+1 ${g.packLabel || 'Gebinde'} ${g.name}`);
+      await loadIngredients(); renderIngList(); loadPurchases();
+    } catch (err) { toast(err.message, true); }
+    return;
+  }
   const li = e.target.closest('li[data-id]');
   if (li) editIngredient(state.ingredients.find((g) => g.id === li.dataset.id));
 });
@@ -1717,6 +1740,105 @@ function editIngredient(g) {
     } catch (err) { toast(err.message, true); }
   };
 }
+// ---------------- Nachkauf (Wareneingang) ----------------
+async function loadPurchases() {
+  let list = [];
+  try { list = await api.call('GET', 'api/purchases'); } catch {}
+  $('#buyList').innerHTML = list.length ? list.slice(0, 10).map((p) => `
+    <li style="${p.undoneAt ? 'opacity:.5' : ''}"><div class="grow"><div class="t">${p.items.map((i) => `${i.packs != null ? `${nf(i.packs)} ${esc(i.packLabel || 'Gebinde')}` : amountTxt(i.amount, i.unit)} ${esc(i.name)}`).join(', ')}</div>
+      <div class="s num">${dateTime(p.at)}${p.total != null ? ` · ${eur(p.total)}` : ''}${p.note ? ` · ${esc(p.note)}` : ''}${p.undoneAt ? ' · rückgängig gemacht' : ''}</div></div>
+      ${p.undoneAt ? '' : `<button class="ghost" data-undo="${p.id}">Rückgängig</button>`}</li>`).join('')
+    : `<li><span class="hint">Noch kein Nachkauf gebucht.</span></li>`;
+}
+$('#buyList').addEventListener('click', async (e) => {
+  const id = e.target.closest('[data-undo]')?.dataset.undo;
+  if (!id) return;
+  if (!(await askConfirm('Diesen Nachkauf rückgängig machen? Die Mengen werden wieder vom Bestand abgezogen.', 'Rückgängig'))) return;
+  closeSheet();
+  try { await api.call('DELETE', `api/purchases/${id}`); toast('Rückgängig gemacht'); await loadIngredients(); renderIngList(); loadPurchases(); }
+  catch (err) { toast(err.message, true); }
+});
+// Mengen im Fenster: je Zutat Anzahl Gebinde (bzw. Einheit, wenn kein Gebinde hinterlegt)
+async function suggestedPurchase() {
+  const to = today();
+  const from = shiftDay(to, -2);
+  const u = await api.call('GET', `api/usage?from=${from}&to=${to}`);
+  const list = shoppingList(u, state.shopDays || 1, state.shopBuf ?? 15);
+  return Object.fromEntries(list.filter((r) => r.missing > 0).map((r) => [r.id, r.packSize ? r.packsBuy : Math.ceil(r.missing)]));
+}
+async function openPurchase(prefill = {}) {
+  await loadIngredients();
+  if (!state.ingredients.length) return toast('Bitte zuerst Zutaten anlegen', true);
+  const qty = { ...prefill };
+  // Reihenfolge: vorgeschlagene zuerst, dann Zutaten aus Rezepten, dann der Rest (bleibt beim Tippen stabil)
+  const inRecipe = (g) => state.products.some((p) => p.recipe?.some((r) => r.ingredientId === g.id));
+  const sortList = () => state.ingredients.slice().sort((a, b) =>
+    (qty[b.id] > 0) - (qty[a.id] > 0) || inRecipe(b) - inRecipe(a) || a.name.localeCompare(b.name));
+  let list = sortList();
+  const total = () => list.reduce((s2, g) => s2 + (g.packPrice && g.packSize ? (qty[g.id] || 0) * g.packPrice : 0), 0);
+  const draw = () => {
+    const n = list.filter((g) => qty[g.id] > 0).length;
+    $('#buyRows').innerHTML = list.map((g) => `<div class="buy-row ${qty[g.id] > 0 ? 'on' : ''}" data-id="${g.id}">
+      <div><div class="nm">${esc(g.name)}</div><div class="sub num">${g.packSize ? `${esc(g.packLabel || 'Gebinde')} à ${nf(g.packSize)} ${esc(g.unit)}` : esc(g.unit)}${g.remaining != null ? ` · noch ${amountTxt(Math.max(0, g.remaining), g.unit)}` : ''}</div></div>
+      <div class="qty"><button data-d="-1">−</button><input class="num" inputmode="decimal" value="${qty[g.id] ? nf(qty[g.id]) : ''}" placeholder="0"><button data-d="1">+</button></div></div>`).join('');
+    $('#buyOk').textContent = n ? `Nachkauf buchen (${n} ${n === 1 ? 'Zutat' : 'Zutaten'})` : 'Nachkauf buchen';
+    $('#buyOk').disabled = !n;
+    const t = total();
+    $('#buyTotal').textContent = t ? `Einkaufswert ca. ${eur(t)}` : '';
+  };
+  openSheet(`<h3>Nachkauf buchen</h3>
+    <p class="hint" style="margin-top:0">Was wurde nachgekauft? Anzahl in Flaschen/Packungen eintragen, die Kasse addiert es zum Bestand.</p>
+    <button class="btn sm" data-x="suggest" style="width:100%">Einkaufsliste übernehmen</button>
+    <div id="buyRows" style="margin-top:6px"></div>
+    <label class="f"><span>Notiz (optional)</span><input class="input" id="buyNote" placeholder="z. B. Metro, Samstag früh"></label>
+    <div class="hint num" id="buyTotal" style="text-align:right"></div>
+    <div class="actions two"><button class="btn" data-x="cancel">Abbrechen</button><button class="btn primary" id="buyOk" data-x="ok">Nachkauf buchen</button></div>`, { dismissable: false });
+  draw();
+  $('#sheet').oninput = (e) => {
+    const row = e.target.closest('.buy-row');
+    if (!row) return;
+    const v = Number(String(e.target.value).replace(',', '.'));
+    qty[row.dataset.id] = Number.isFinite(v) && v > 0 ? v : 0;
+    row.classList.toggle('on', qty[row.dataset.id] > 0);
+    const n = list.filter((g) => qty[g.id] > 0).length;
+    $('#buyOk').textContent = n ? `Nachkauf buchen (${n} ${n === 1 ? 'Zutat' : 'Zutaten'})` : 'Nachkauf buchen';
+    $('#buyOk').disabled = !n;
+    $('#buyTotal').textContent = total() ? `Einkaufswert ca. ${eur(total())}` : '';
+  };
+  $('#sheet').onclick = async (e) => {
+    const d = e.target.closest('[data-d]');
+    if (d) {
+      const id = d.closest('.buy-row').dataset.id;
+      qty[id] = Math.max(0, Math.round(((qty[id] || 0) + Number(d.dataset.d)) * 100) / 100);
+      const sc = $('#sheet').scrollTop; draw(); $('#sheet').scrollTop = sc;
+      return;
+    }
+    const x = e.target.closest('[data-x]')?.dataset.x;
+    if (x === 'cancel') return closeSheet();
+    if (x === 'suggest') {
+      try {
+        const sug = await suggestedPurchase();
+        if (!Object.keys(sug).length) return toast('Laut Einkaufsliste muss nichts nachgekauft werden');
+        Object.assign(qty, sug); list = sortList(); draw(); toast('Einkaufsliste übernommen – bei Bedarf anpassen');
+      } catch (err) { toast(err.message, true); }
+      return;
+    }
+    if (x !== 'ok') return;
+    const items = list.filter((g) => qty[g.id] > 0).map((g) => ({ ingredientId: g.id, amount: g.packSize ? qty[g.id] * g.packSize : qty[g.id] }));
+    if (!items.length) return;
+    e.target.disabled = true;
+    try {
+      const pu = await api.call('POST', 'api/ingredients/receive', { items, note: $('#buyNote').value.trim() });
+      closeSheet();
+      toast(`Nachkauf gebucht: ${pu.items.length} ${pu.items.length === 1 ? 'Zutat' : 'Zutaten'}${pu.total != null ? ` · ${eur(pu.total)}` : ''}`);
+      await loadIngredients();
+      if (state.view === 'products') { renderIngList(); loadPurchases(); }
+      if (state.view === 'history' && histMode === 'event') loadEvent();
+    } catch (err) { toast(err.message, true); e.target.disabled = false; }
+  };
+}
+$('#buyStart').onclick = () => openPurchase();
+
 // ---------------- Inventur ----------------
 const invQty = (amount, l) => (l.packSize ? `${nf(amount / l.packSize, 2)} ${l.packLabel || 'Gebinde'}` : amountTxt(amount, l.unit));
 const diffTxt = (d, l) => (d == null ? '–' : `${d > 0 ? '+' : d < 0 ? '−' : '±'}${amountTxt(Math.abs(d), l.unit)}`);

@@ -115,6 +115,7 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
   db.cashSessions ||= [];
   db.ingredients ||= [];
   db.inventories ||= [];
+  db.purchases ||= [];
   // Bestehende Daten: Artikel der Kategorie „Speisen“ gehen standardmäßig in die Küche
   for (const p of db.products) if (p.kitchen === undefined) p.kitchen = (p.category || '') === 'Speisen';
   db.settings.noVat ??= true;
@@ -789,16 +790,32 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
         await save();
         return ingredientView(g);
       }
-      // Wareneingang: Menge zum Bestand addieren, ohne neu zu zählen
-      if (method === 'POST' && id && action === 'receive') {
-        const g = find(id);
-        const n = Number(body.amount);
-        if (!Number.isFinite(n) || n <= 0) throw httpError(400, 'Menge ungültig');
-        if (g.stock == null) { g.stock = round2(n); g.stockAt = new Date().toISOString(); }
-        else g.stock = round2(g.stock + n);
-        (g.receipts ||= []).push({ at: new Date().toISOString(), amount: round2(n) });
+      // Wareneingang (Nachkauf): Mengen zum Bestand addieren, ohne neu zu zählen – einzeln oder mehrere auf einmal
+      if (method === 'POST' && ((id && action === 'receive') || id === 'receive')) {
+        const list = id === 'receive' ? (Array.isArray(body.items) ? body.items : []) : [{ ingredientId: id, amount: body.amount }];
+        const at = new Date().toISOString();
+        const items = [];
+        for (const it of list) {
+          const g = find(String(it.ingredientId));
+          const n = Number(it.amount);
+          if (!Number.isFinite(n) || n < 0) throw httpError(400, `Menge für ${g.name} ungültig`);
+          if (n === 0) continue;
+          const startedTracking = g.stock == null;
+          if (startedTracking) { g.stock = round2(n); g.stockAt = at; } else g.stock = round2(g.stock + n);
+          items.push({
+            ingredientId: g.id, name: g.name, unit: g.unit, amount: round2(n), startedTracking,
+            packs: g.packSize ? round2(n / g.packSize) : null, packLabel: g.packLabel || '',
+            cost: g.packPrice && g.packSize ? Math.round((n / g.packSize) * g.packPrice) : null,
+          });
+        }
+        if (!items.length) throw httpError(400, 'Keine Mengen angegeben');
+        const purchase = {
+          id: uid('buy'), number: db.purchases.length + 1, at, note: String(body.note || '').slice(0, 200), items,
+          total: items.some((x) => x.cost != null) ? items.reduce((s2, x) => s2 + (x.cost || 0), 0) : null,
+        };
+        db.purchases.push(purchase);
         await save();
-        return ingredientView(g);
+        return id === 'receive' ? purchase : ingredientView(find(id));
       }
       if (method === 'DELETE' && id) {
         find(id);
@@ -808,6 +825,26 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
         return { ok: true };
       }
     }
+    // ---------- Nachkäufe ----------
+    if (res === 'purchases') {
+      if (method === 'GET' && !id) return db.purchases.slice(-30).reverse();
+      // Rückgängig: Mengen wieder vom Bestand abziehen
+      if (method === 'DELETE' && id) {
+        const pu = db.purchases.find((x) => x.id === id);
+        if (!pu) throw httpError(404, 'Nachkauf nicht gefunden');
+        if (pu.undoneAt) return pu;
+        for (const it of pu.items) {
+          const g = ingById(it.ingredientId);
+          if (!g || g.stock == null) continue;
+          if (it.startedTracking && g.stockAt === pu.at) { g.stock = null; g.stockAt = null; }
+          else g.stock = round2(Math.max(0, g.stock - it.amount));
+        }
+        pu.undoneAt = new Date().toISOString();
+        await save();
+        return pu;
+      }
+    }
+
     // ---------- Inventur ----------
     if (res === 'inventories') {
       const valueOf = (amount, g) => (g.packPrice && g.packSize ? Math.round((amount / g.packSize) * g.packPrice) : null);
