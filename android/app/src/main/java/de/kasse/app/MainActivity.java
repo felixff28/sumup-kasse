@@ -58,6 +58,11 @@ public class MainActivity extends Activity {
     private static final String PREFS = "kasse";
     private static final String KEY_SERVER = "serverUrl";
     private static final String KEY_AFFILIATE = "affiliateKey";
+    private static final String KEY_PRINTER = "printerAddress";
+    private static final String KEY_PRINTER_NAME = "printerName";
+    private static final String KEY_PRINTER_COLS = "printerCols";
+    private static final String KEY_PRINTER_CHARSET = "printerCharset";
+    private final java.util.concurrent.ExecutorService printQueue = java.util.concurrent.Executors.newSingleThreadExecutor();
 
     private WebView web;
     private SharedPreferences prefs;
@@ -270,6 +275,15 @@ public class MainActivity extends Activity {
                 if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) missing.put("Standort");
                 if (Build.VERSION.SDK_INT >= 31 && checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) missing.put("Bluetooth");
                 o.put("missingPermissions", missing);
+                String pa = prefs.getString(KEY_PRINTER, "");
+                if (!pa.isEmpty()) {
+                    JSONObject pr = new JSONObject();
+                    pr.put("address", pa);
+                    pr.put("name", prefs.getString(KEY_PRINTER_NAME, pa));
+                    pr.put("cols", prefs.getInt(KEY_PRINTER_COLS, 32));
+                    pr.put("charset", prefs.getString(KEY_PRINTER_CHARSET, "cp437"));
+                    o.put("printer", pr);
+                }
                 o.put("loggedIn", loggedIn);
                 o.put("readerConnected", SumUpAPI.isCardReaderConnected());
                 String key = affiliateKey();
@@ -388,6 +402,64 @@ public class MainActivity extends Activity {
         public void setAffiliateKey(String key) {
             if (!bridgeAllowed()) return;
             prefs.edit().putString(KEY_AFFILIATE, key == null ? "" : key.trim()).apply();
+        }
+
+        // ---------- Bluetooth-Bondrucker ----------
+        /** Gekoppelte Bluetooth-Geräte als JSON: {devices:[...]} oder {error:"..."} */
+        @JavascriptInterface
+        public String btPrinters() {
+            JSONObject o = new JSONObject();
+            try {
+                if (!bridgeAllowed()) throw new Exception("nicht erlaubt");
+                if (Build.VERSION.SDK_INT >= 31 && checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+                    runOnUiThread(() -> requestPermissions(new String[]{Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN}, REQ_PERMISSIONS));
+                    throw new Exception("Bitte Bluetooth-Berechtigung („Geräte in der Nähe“) erlauben und erneut suchen");
+                }
+                o.put("devices", BtPrinter.paired(MainActivity.this));
+            } catch (Exception e) {
+                try { o.put("error", e.getMessage()); } catch (Exception ignored) { }
+            }
+            return o.toString();
+        }
+
+        @JavascriptInterface
+        public void btSelect(String address, String name, int cols, String charset) {
+            if (!bridgeAllowed()) return;
+            SharedPreferences.Editor ed = prefs.edit();
+            if (address == null || address.isEmpty()) ed.remove(KEY_PRINTER).remove(KEY_PRINTER_NAME);
+            else ed.putString(KEY_PRINTER, address).putString(KEY_PRINTER_NAME, name == null ? address : name);
+            ed.putInt(KEY_PRINTER_COLS, cols == 48 ? 48 : 32);
+            ed.putString(KEY_PRINTER_CHARSET, "cp858".equals(charset) ? "cp858" : "cp437");
+            ed.apply();
+        }
+
+        /** Druckauftrag (JSON, siehe BtPrinter) an den gewählten Drucker; Ergebnis kommt als {type:"print"} zurück */
+        @JavascriptInterface
+        public void btPrint(String json) {
+            if (!bridgeAllowed()) return;
+            final String address = prefs.getString(KEY_PRINTER, "");
+            final String charset = prefs.getString(KEY_PRINTER_CHARSET, "cp437");
+            printQueue.execute(() -> {
+                JSONObject r = new JSONObject();
+                try {
+                    r.put("type", "print");
+                    if (address.isEmpty()) throw new Exception("Kein Bondrucker ausgewählt");
+                    BtPrinter.print(MainActivity.this, address, charset, new JSONObject(json));
+                    r.put("ok", true);
+                } catch (Exception e) {
+                    try { r.put("ok", false); r.put("message", e.getMessage()); } catch (Exception ignored) { }
+                }
+                sendToWeb(r);
+            });
+        }
+
+        @JavascriptInterface
+        public void openBluetoothSettings() {
+            if (!bridgeAllowed()) return;
+            runOnUiThread(() -> {
+                try { startActivity(new Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)); }
+                catch (Exception e) { Toast.makeText(MainActivity.this, "Bluetooth-Einstellungen nicht verfügbar", Toast.LENGTH_SHORT).show(); }
+            });
         }
     }
 }

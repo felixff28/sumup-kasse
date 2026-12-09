@@ -32,6 +32,9 @@ Zwei Wege, umschaltbar in den Einstellungen:
 - Artikelverwaltung, Terminal koppeln/auswählen/entkoppeln, Akku-/Online-Status
 - Optionaler PIN-Schutz, Demo-Modus ohne SumUp-Konto
 
+## Bluetooth-Bondrucker (Android-App)
+Einstellungen → Bondrucker: gekoppelten ESC/POS-Thermodrucker (58/80 mm) auswählen, Testdruck. Alle Ausdrucke (Beleg, Kassenabschluss, Event-Bericht, Einkaufsliste, Inventur) gehen dann an den Drucker. Optional automatisch nach jedem Verkauf: Beleg und/oder Abholzettel mit großer Nummer.
+
 ## Raspberry Pi
 Der Server läuft auf einem Raspberry Pi: `sudo ./pi/install.sh` richtet alles ein (Dienst mit Autostart, Sicherungen alle 15 Minuten, Uhrzeit vom Kassengerät, optional eigenes WLAN mit `--hotspot`). Anleitung: `pi/README.md`.
 

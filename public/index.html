@@ -445,6 +445,24 @@ textarea.input{height:auto;padding:10px 12px;min-height:70px;resize:vertical}
             <label class="f" id="appAffWrap"><span>Affiliate Key (aus dem SumUp-Dashboard)</span>
               <div class="row"><input class="input" id="appAff" autocapitalize="off" spellcheck="false" placeholder="sup_afk_…"><button class="btn sm" id="appAffSave">Speichern</button></div></label>
           </div>
+          <h2 class="sec">Bondrucker (Bluetooth)</h2>
+          <div class="panel">
+            <div class="hint" id="prStatus">…</div>
+            <ul class="list" id="prList" style="margin-top:10px" hidden></ul>
+            <div class="row" style="flex-wrap:wrap;margin-top:10px">
+              <label class="f" style="margin:0;width:150px"><span>Papierbreite</span><select class="input" id="prCols"><option value="32">58 mm</option><option value="48">80 mm</option></select></label>
+              <label class="f" style="margin:0;flex:1;min-width:150px"><span>Zeichensatz</span><select class="input" id="prCharset"><option value="cp437">Standard (€ als „EUR“)</option><option value="cp858">mit €-Zeichen (CP858)</option></select></label>
+            </div>
+            <label class="row" style="margin:12px 0 4px"><input type="checkbox" id="prAutoReceipt" style="width:20px;height:20px"> Beleg nach jedem Verkauf automatisch drucken</label>
+            <label class="row" style="margin:4px 0 4px"><input type="checkbox" id="prAutoPickup" style="width:20px;height:20px"> Abholzettel mit großer Nummer drucken (Bestellungen für die Bar)</label>
+            <div class="acts">
+              <button class="btn sm primary" id="prSearch">Drucker suchen</button>
+              <button class="btn sm" id="prTest">Testdruck</button>
+              <button class="btn sm" id="prBtSettings">Bluetooth-Einstellungen</button>
+              <button class="btn sm" id="prRemove">Drucker entfernen</button>
+            </div>
+            <p class="hint" style="margin-bottom:0">Neuen Drucker zuerst in den Bluetooth-Einstellungen des Handys koppeln (PIN meist 0000 oder 1234), dann „Drucker suchen“. Passt für die meisten ESC/POS-Thermodrucker (58/80 mm).</p>
+          </div>
           <h2 class="sec">Verbindung</h2>
           <div class="panel">
             <p class="hint" style="margin-top:0">Leer lassen: Die Kasse speichert alles nur auf diesem Gerät. Mit Server-Adresse (z. B. <span class="num">http://192.168.1.20:3000</span>) teilen sich Kasse und Bar-Tablet die Daten.</p>
@@ -625,6 +643,7 @@ window.__androidPosResult = (r) => {
     if (r.resultCode === 1) toast('Bei SumUp angemeldet');
     else if (r.resultCode !== -1 || r.message) toast(`SumUp-Anmeldung fehlgeschlagen: ${sumupResultText(r)}`, true);
   }
+  if (r?.type === 'print' && !r.ok) toast(`Drucken fehlgeschlagen: ${r.message || 'unbekannter Fehler'}`, true);
   if (r?.type === 'login' || r?.type === 'reader') { loadHealth().catch(() => {}); if (state.view === 'settings') renderAppSettings(); }
 };
 // Ergebniscodes des SumUp-SDK (SumUpAPI.Response.ResultCode)
@@ -1158,6 +1177,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 function showDone(order) {
+  try { autoPrint(order); } catch {}
   const donated = order.items.reduce((s, i) => s + (i.kind === 'depositDonate' ? (i.donation || 0) * i.qty : 0), 0);
   const onlyDonation = donated && order.total === 0 && order.items.every((i) => i.kind === 'depositDonate');
   openSheet(`<div class="center"><div class="icon-ok">${onlyDonation ? '♥' : '✓'}</div><h3>${onlyDonation ? 'Danke für die Spende!' : order.total < 0 ? 'Pfand ausgezahlt' : order.total === 0 ? 'Bon abgeschlossen' : order.method === 'card' ? 'Karte bezahlt' : 'Bar bezahlt'}</h3>
@@ -1183,9 +1203,69 @@ function showFail(msg, total) {
   };
 }
 
+// ---------------- Drucken: Bluetooth-Bondrucker (App) oder Systemdruck ----------------
+const printerInfo = () => (isApp && AP.btPrint ? appInfo().printer || null : null);
+const lsBool = (k) => lsGet(k) === '1';
+// Beleg-HTML (.receipt) in Druckzeilen für den Bondrucker umwandeln
+function receiptLines(root, cols) {
+  const out = [];
+  const norm = (t) => String(t || '').replace(/\u00a0/g, ' ').replace(/[ \t]+/g, ' ').trim();
+  const wrap = (t, w) => {
+    const lines = []; let cur = '';
+    for (let word of norm(t).split(' ').filter(Boolean)) {
+      while (word.length > w) { if (cur) { lines.push(cur); cur = ''; } lines.push(word.slice(0, w)); word = word.slice(w); }
+      if (!cur) cur = word; else if ((cur + ' ' + word).length <= w) cur += ' ' + word; else { lines.push(cur); cur = word; }
+    }
+    if (cur) lines.push(cur);
+    return lines.length ? lines : [''];
+  };
+  const textLines = (el) => { const c = el.cloneNode(true); c.querySelectorAll('br').forEach((br) => br.replaceWith('\n')); return c.textContent.split('\n'); };
+  for (const el of root.children) {
+    if (el.tagName === 'HR') { out.push({ text: '-'.repeat(cols) }); continue; }
+    const b = el.querySelector('b');
+    const bold = el.classList.contains('tot') || Boolean(b && norm(b.textContent) === norm(el.textContent));
+    if (el.classList.contains('r') && el.children.length >= 2) {
+      const l = norm(el.children[0].textContent), r = norm(el.children[1].textContent);
+      if (l.length + r.length + 1 <= cols) out.push({ text: l + ' '.repeat(cols - l.length - r.length) + r, bold });
+      else { wrap(l, cols).forEach((x) => out.push({ text: x, bold })); wrap(r, cols).forEach((x) => out.push({ text: x.padStart(cols), bold })); }
+      continue;
+    }
+    const align = el.classList.contains('c') ? 'c' : 'l';
+    for (const part of textLines(el)) if (norm(part)) wrap(part, cols).forEach((x) => out.push({ text: x, align, bold }));
+  }
+  return out;
+}
+function btPrintLines(lines) {
+  AP.btPrint(JSON.stringify({ lines, cut: true }));
+  toast('Wird gedruckt …');
+}
 function printNow() {
+  const pr = printerInfo();
+  const root = $('#printArea .receipt');
+  if (pr && root) return btPrintLines(receiptLines(root, pr.cols || 32));
   if (isApp && AP.print) return AP.print();
   try { window.print(); } catch {}
+}
+// Abholzettel: große Nummer für den Gast
+function pickupLines(order, cols) {
+  const items = order.items.filter((i) => i.kitchen);
+  return [
+    { text: state.settings.shopName || 'Kasse', align: 'c', bold: true },
+    { text: 'ABHOLNUMMER', align: 'c' },
+    { feed: 1 },
+    { text: String(order.number), align: 'c', huge: true, bold: true },
+    { feed: 1 },
+    ...items.map((i) => ({ text: `${i.qty} x ${i.name}`.slice(0, cols), align: 'c' })),
+    ...(order.kitchen?.note ? [{ text: `Notiz: ${order.kitchen.note}`.slice(0, cols * 2), align: 'c' }] : []),
+    { text: new Date(order.paidAt || order.createdAt).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }), align: 'c' },
+    { text: 'Bitte an der Bar abholen', align: 'c' },
+  ];
+}
+function autoPrint(order) {
+  const pr = printerInfo();
+  if (!pr) return;
+  if (lsBool('pos-autoprint-receipt')) { $('#printArea').innerHTML = receiptHtml(order); btPrintLines(receiptLines($('#printArea .receipt'), pr.cols || 32)); }
+  if (lsBool('pos-autoprint-pickup') && order.kitchen) btPrintLines(pickupLines(order, pr.cols || 32));
 }
 
 // ---------------- Beleg ----------------
@@ -2494,8 +2574,18 @@ $('#depSave').onclick = async () => {
 };
 
 $('#setNoVat').onchange = () => { $('#vatNoteWrap').hidden = !$('#setNoVat').checked; };
+function renderPrinterSettings(x) {
+  const pr = x.printer;
+  $('#prStatus').innerHTML = pr ? `Drucker: <b>${esc(pr.name)}</b> <span class="num">(${esc(pr.address)})</span>` : 'Noch kein Bondrucker ausgewählt.';
+  $('#prCols').value = String(pr?.cols || 32);
+  $('#prCharset').value = pr?.charset || 'cp437';
+  $('#prAutoReceipt').checked = lsBool('pos-autoprint-receipt');
+  $('#prAutoPickup').checked = lsBool('pos-autoprint-pickup');
+  $('#prTest').disabled = $('#prRemove').disabled = !pr;
+}
 function renderAppSettings() {
   const x = appInfo();
+  renderPrinterSettings(x);
   $('#appStatus').innerHTML = `SumUp: <b>${x.loggedIn ? `angemeldet${x.merchant ? ` (${esc(x.merchant)})` : ''}` : 'nicht angemeldet'}</b> · Lesegerät: <b>${x.readerConnected ? 'verbunden' : x.savedReader ? `gespeichert (${esc(x.savedReader)})` : 'keins'}</b>`
     + (x.affiliateSet ? '' : '<br><b style="color:var(--danger)">Affiliate Key fehlt – bitte unten eintragen.</b>')
     + (state.lastLogin && state.lastLogin.resultCode !== 1 ? `<br><b style="color:var(--danger)">Letzte Anmeldung: ${esc(sumupResultText(state.lastLogin))}</b>` : '')
@@ -2519,6 +2609,44 @@ if (isApp) {
   $('#appReader').onclick = () => AP.readerSettings();
   $('#appRefresh').onclick = () => { renderAppSettings(); loadHealth(); };
   $('#appAffSave').onclick = () => { AP.setAffiliateKey($('#appAff').value.trim()); toast('Gespeichert'); renderAppSettings(); };
+  const savePrinter = (address, name) => {
+    const cur = appInfo().printer;
+    AP.btSelect(address ?? cur?.address ?? '', name ?? cur?.name ?? '', Number($('#prCols').value), $('#prCharset').value);
+    renderPrinterSettings(appInfo());
+  };
+  $('#prSearch').onclick = () => {
+    let r = {};
+    try { r = JSON.parse(AP.btPrinters()); } catch {}
+    const ul = $('#prList');
+    ul.hidden = false;
+    if (r.error) { ul.innerHTML = `<li><span class="hint" style="color:var(--danger)">${esc(r.error)}</span></li>`; return; }
+    ul.innerHTML = (r.devices || []).length ? r.devices.map((d) => `<li class="click" data-addr="${esc(d.address)}" data-name="${esc(d.name)}">
+        <div class="grow"><div class="t">${esc(d.name)}</div><div class="s num">${esc(d.address)}${d.printer ? ' · vermutlich Drucker' : ''}</div></div><span class="ghost">Auswählen</span></li>`).join('')
+      : '<li><span class="hint">Keine gekoppelten Geräte. Drucker zuerst in den Bluetooth-Einstellungen koppeln.</span></li>';
+  };
+  $('#prList').onclick = (e) => {
+    const li = e.target.closest('li[data-addr]');
+    if (!li) return;
+    savePrinter(li.dataset.addr, li.dataset.name);
+    $('#prList').hidden = true;
+    toast(`Drucker „${li.dataset.name}“ ausgewählt`);
+  };
+  $('#prCols').onchange = $('#prCharset').onchange = () => savePrinter();
+  $('#prAutoReceipt').onchange = (e) => lsSet('pos-autoprint-receipt', e.target.checked ? '1' : '0');
+  $('#prAutoPickup').onchange = (e) => lsSet('pos-autoprint-pickup', e.target.checked ? '1' : '0');
+  $('#prRemove').onclick = () => { AP.btSelect('', '', Number($('#prCols').value), $('#prCharset').value); renderPrinterSettings(appInfo()); toast('Drucker entfernt'); };
+  $('#prBtSettings').onclick = () => AP.openBluetoothSettings();
+  $('#prTest').onclick = () => {
+    const cols = appInfo().printer?.cols || 32;
+    btPrintLines([
+      { text: state.settings.shopName || 'Kasse', align: 'c', bold: true, big: true },
+      { text: 'Testdruck', align: 'c' }, { text: '-'.repeat(cols) },
+      { text: 'Umlaute: ä ö ü Ä Ö Ü ß' }, { text: 'Preis: 7,50 €' },
+      { text: '1234567890'.repeat(Math.ceil(cols / 10)).slice(0, cols) },
+      { text: 'links' + ' '.repeat(cols - 11) + 'rechts' }, { text: '-'.repeat(cols) },
+      { text: 'Wenn alles lesbar ist, passt es.', align: 'c' },
+    ]);
+  };
   $('#appServerSave').onclick = () => {
     const v = $('#appServer').value.trim().replace(/\/+$/, '');
     if (v && !/^https?:\/\/[^\s]+$/i.test(v)) return toast('Adresse muss mit http:// oder https:// beginnen', true);
