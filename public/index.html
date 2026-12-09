@@ -838,6 +838,8 @@ async function loadHealth() {
   mb.textContent = h.mode === 'live' ? 'SumUp live' : 'Demo';
   mb.className = 'badge ' + (h.mode === 'live' ? 'live' : 'demo');
   if (h.mode === 'app') { mb.textContent = 'App'; mb.className = 'badge live'; }
+  // Android-App: Karten laufen direkt über das SumUp-SDK auf dem Gerät – unabhängig vom Server-Modus
+  if (isApp) { mb.textContent = 'Karte über App'; mb.className = 'badge live'; }
   $('#demoBanner').hidden = h.mode === 'live' || h.mode === 'app' || isApp;
   const rb = $('#readerBadge');
   if (isApp) {
