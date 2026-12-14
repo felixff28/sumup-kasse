@@ -572,12 +572,31 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
     };
   }
 
+  let display = { status: 'idle', at: 0, lines: [], total: 0 };
   async function handle(method, path, body = {}, query = {}) {
     const seg = path.replace(/^\/?api\/?/, '').split('/').filter(Boolean).map(decodeURIComponent);
     const [res, id, action] = seg;
     body ||= {};
 
     if (res === 'health' && method === 'GET') return health();
+
+    // Kundenmonitor: aktueller Bon der Kasse für die Preistafel (nur im Speicher)
+    if (res === 'display') {
+      if (method === 'GET') return display;
+      if (method === 'PUT') {
+        const n = (v) => { const x = Math.round(Number(v)); return Number.isFinite(x) && Math.abs(x) <= 10_000_000 ? x : 0; };
+        const status = ['idle', 'cart', 'pay', 'done'].includes(body.status) ? body.status : 'idle';
+        display = {
+          status, at: Date.now(),
+          lines: (Array.isArray(body.lines) ? body.lines : []).slice(0, 60).map((l) => ({
+            name: String(l.name || '').slice(0, 60), sub: String(l.sub || '').slice(0, 60), qty: Math.max(0, Math.min(999, n(l.qty))), amount: n(l.amount) })),
+          total: n(body.total), given: body.given == null ? null : n(body.given), change: body.change == null ? null : n(body.change),
+          method: body.method === 'card' ? 'card' : body.method === 'cash' ? 'cash' : null,
+          number: body.number == null ? null : n(body.number), pickup: Boolean(body.pickup),
+        };
+        return display;
+      }
+    }
 
     // ---------- Einstellungen ----------
     if (res === 'settings') {
@@ -605,6 +624,17 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
             value: Number.isFinite(v) && v > 0 && v <= 100_000 ? v : db.settings.voucher.value };
         }
         if (body.tipPrompt !== undefined) db.settings.tipPrompt = Boolean(body.tipPrompt);
+        if (body.board) {
+          const b = body.board, txt = (v, n) => String(v ?? '').trim().slice(0, n);
+          const ids = new Set(db.products.map((p) => p.id));
+          const desc = {};
+          for (const [k, v] of Object.entries(b.desc || {})) if (ids.has(k) && txt(v, 80)) desc[k] = txt(v, 80);
+          db.settings.board = {
+            title: txt(b.title, 60), subtitle: txt(b.subtitle, 120), footer: txt(b.footer, 200),
+            items: Array.isArray(b.items) ? [...new Set(b.items.filter((x) => ids.has(x)))] : null,
+            desc,
+          };
+        }
         if (body.vatNote !== undefined) db.settings.vatNote = String(body.vatNote).slice(0, 200);
         if (Array.isArray(body.depositTypes)) {
           const list = body.depositTypes.slice(0, 30).map((d) => {

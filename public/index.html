@@ -198,6 +198,33 @@ body.board-mode #board{display:block}
 .b-item.out .nm,.b-item.out .pr{text-decoration:line-through;opacity:.4}
 .b-item.out .dots{opacity:.3}
 .b-item .tag{font-size:.5em;font-weight:800;background:#c8553d;color:#fff;border-radius:8px;padding:.15em .5em;text-decoration:none;opacity:1}
+.b-sub{font-size:clamp(16px,2vw,28px);opacity:.75;margin:-1vh 0 2vh}
+.b-item{flex-wrap:wrap}
+.b-item .ds{flex-basis:100%;font-size:.55em;opacity:.65;font-weight:500;margin-top:-.2em}
+#bCust{display:none}
+#board.cust #bCust{display:grid}
+#board.cust .b-cols,#board.cust #bHH,#board.cust .b-sub,#board.cust .b-foot{display:none}
+#bCust{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:4vw;align-items:start}
+.c-lines{font-size:clamp(20px,2.6vw,40px)}
+.c-line{display:flex;justify-content:space-between;gap:16px;padding:.7vh 0;border-bottom:1px solid #3a362f}
+.c-line .s{display:block;font-size:.55em;opacity:.6}
+.c-line.neg .a{color:#9fd8b8}
+.c-sum{background:#2a2722;border-radius:24px;padding:4vh 3vw;text-align:center}
+.c-sum .l{font-size:clamp(18px,2.2vw,32px);opacity:.7}
+.c-sum .v{font-size:clamp(54px,9vw,140px);font-weight:800;letter-spacing:-.03em;line-height:1.05}
+.c-sum .chg{margin-top:2vh;font-size:clamp(22px,3vw,46px);font-weight:700;color:#ffb38a}
+.c-sum .msg{margin-top:2vh;font-size:clamp(18px,2.4vw,34px);opacity:.85}
+.c-done{grid-column:1/-1;text-align:center;padding-top:3vh}
+.c-done .t{font-size:min(7vw,13vh);font-weight:800;margin-bottom:4vh}
+.c-row{display:flex;justify-content:center;gap:3vw;flex-wrap:wrap}
+.c-row .c-sum{min-width:28vw}
+.c-done .n{font-size:min(16vw,30vh);font-weight:900;line-height:1;color:#ffb38a}
+.c-done .c-sum .v{font-size:min(9vw,20vh)}
+.be-row{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.be-row .nm{font-weight:600}
+.be-row input.d{grid-column:2/4;font-size:13px;padding:6px 8px;height:auto}
+.be-row .mv button{width:34px;height:34px;border-radius:8px;border:1px solid var(--line);background:var(--surface)}
+.be-row.off .nm{opacity:.45;text-decoration:line-through}
 .b-foot{margin-top:2vh;font-size:clamp(15px,1.8vw,24px);opacity:.7}
 #bBack{position:fixed;right:10px;bottom:10px;opacity:.25;background:none;border:1px solid #666;color:#ccc;border-radius:8px;padding:6px 10px}
 #bBack:hover,#bBack:focus{opacity:1}
@@ -559,6 +586,9 @@ textarea.input{height:auto;padding:10px 12px;min-height:70px;resize:vertical}
         <div class="panel">
           <p class="hint" style="margin-top:0">Große Preisliste für ein Tablet oder einen Fernseher am Stand. Zeigt Happy-Hour-Preise und streicht Cocktails durch, deren Zutaten laut Bestand leer sind.</p>
           <div class="row" style="flex-wrap:wrap"><input class="input num" id="bUrl" readonly style="flex:1;min-width:200px;font-size:14px"><button class="btn sm primary" id="bOpen">Preistafel öffnen</button></div>
+          <div class="acts"><button class="btn sm" id="bEdit">Preistafel bearbeiten</button></div>
+          <label class="row" style="margin:12px 0 0"><input type="checkbox" id="custDisp" style="width:20px;height:20px"> Kundenmonitor: Diese Kasse zeigt beim Kassieren den Bon auf der Preistafel</label>
+          <p class="hint" style="margin-bottom:0">Nur an der Kasse einschalten, deren Bon der Gast sehen soll. Nach dem Bezahlen zeigt die Tafel „Danke“ und die Abholnummer, danach wieder die Preise.</p>
         </div>
 
         <h2 class="sec">Bar-Display</h2>
@@ -619,7 +649,9 @@ textarea.input{height:auto;padding:10px 12px;min-height:70px;resize:vertical}
 
 <div id="board">
   <div class="b-head"><h1 id="bTitle"></h1><span class="b-clock num" id="bClock"></span></div>
+  <div class="b-sub" id="bSub" hidden></div>
   <div class="b-hh" id="bHH" hidden></div>
+  <div id="bCust"></div>
   <div class="b-cols" id="bList"></div>
   <div class="b-foot" id="bFoot"></div>
   <button id="bBack">Zur Kasse</button>
@@ -800,7 +832,8 @@ function openSheet(html, { dismissable = true } = {}) {
   ov.dataset.dismiss = dismissable ? '1' : '';
   return sheetToken;
 }
-function closeSheet() { sheetToken++; $('#overlay').classList.remove('open'); }
+const disp = { overlay: null, doneUntil: 0, timer: null, last: '' };
+function closeSheet() { sheetToken++; $('#overlay').classList.remove('open'); if (disp.overlay?.status === 'pay') { disp.overlay = null; pushDisplay(); } }
 function askConfirm(msg, okLabel = 'Ja') {
   return new Promise((resolve) => {
     openSheet(`<h3>Bitte bestätigen</h3><p class="hint" style="font-size:15px">${esc(msg)}</p>
@@ -942,6 +975,7 @@ function syncCart() {
 }
 function renderCart() {
   syncCart();
+  pushDisplay();
   const lines = $('#lines');
   if (!state.cart.length) lines.innerHTML = `<li class="empty">Tippe auf einen Artikel,<br>um ihn hinzuzufügen.</li>`;
   else lines.innerHTML = state.cart.map((l) => {
@@ -1153,6 +1187,43 @@ const orderItems = (tip) => [...state.cart.map((l) => l.productId ? { productId:
   : l.depositReturn ? { depositReturn: l.depositReturn, qty: l.qty }
   : l.depositDonate ? { depositDonate: l.depositDonate, qty: l.qty }
   : { name: l.name, price: l.price, vat: l.vat, qty: l.qty }), ...(tip > 0 ? [{ tip }] : [])];
+// ---------------- Kundenmonitor: Bon an die Preistafel senden ----------------
+const custOn = () => lsGet('pos-customer-display') === '1';
+function dispLines() {
+  return state.cart.map((l) => {
+    const p = l.productId && state.products.find((x) => x.id === l.productId);
+    const dep = p && depTypes().find((d) => d.id === p.depositId);
+    return { name: l.name, qty: l.qty, amount: lineUnit(l) * l.qty, sub: dep ? `inkl. ${eur(dep.amount * l.qty)} ${dep.name}` : l.helper ? 'Helfergetränk' : l.voucherFor || l.voucher ? 'Wertmarke' : '' };
+  });
+}
+function sendDisplay(body) {
+  const k = JSON.stringify(body);
+  if (k === disp.last) return;
+  disp.last = k;
+  api.call('PUT', 'api/display', body).catch(() => { disp.last = ''; });
+}
+function pushDisplay(now) {
+  if (!custOn()) return;
+  clearTimeout(disp.timer);
+  disp.timer = setTimeout(() => {
+    let body;
+    if (!state.cart.length) { if (Date.now() < disp.doneUntil && disp.last.includes('"status":"done"')) return; body = { status: 'idle' }; }
+    else if (Date.now() < disp.doneUntil && JSON.stringify(dispLines()) === disp.paidKey) return; // bezahlter Bon, noch nicht geleert
+    else body = { status: disp.overlay?.status || 'cart', lines: dispLines(), total: cartTotal() + (state.payOpts?.tip || 0), ...(disp.overlay || {}) };
+    sendDisplay(body);
+  }, now ? 0 : 200);
+}
+function dispPay(o) { disp.overlay = o; pushDisplay(true); }
+function dispDone(order) {
+  if (!custOn()) return;
+  clearTimeout(disp.timer);
+  disp.overlay = null;
+  disp.paidKey = JSON.stringify(dispLines());
+  sendDisplay({ status: 'done', total: order.total, method: order.method, lines: [],
+    change: order.method === 'cash' && order.cash?.change > 0 ? order.cash.change : null,
+    number: order.kitchen ? order.number : null, pickup: Boolean(order.kitchen) });
+  disp.doneUntil = Date.now() + 20000;
+}
 function finishSale() { state.payOpts = null; if (state.ingredients.length) setTimeout(loadIngredients, 300); $('#kNote').value = ''; state.cart = []; renderCart(); renderCatalog(); document.body.classList.remove('cart-open'); }
 
 // Barzahlung
@@ -1179,8 +1250,10 @@ $('#payCash').onclick = async () => {
     $('#keepBtn').textContent = c > 0 ? `Stimmt so (+${eur(c)} Trinkgeld)` : 'Stimmt so';
     $('#splitBtn').disabled = !(given.value && g > 0 && total - g >= 100);
     $('#splitBtn').textContent = given.value && g > 0 && total - g >= 100 ? `Rest ${eur(total - g)} mit Karte` : 'Rest mit Karte';
+    dispPay({ status: 'pay', method: 'cash', given: given.value && Number.isFinite(g) ? g : null, change: given.value && c >= 0 ? c : null });
   };
   given.oninput = upd;
+  dispPay({ status: 'pay', method: 'cash', given: null, change: null });
   $('#sheet').onclick = async (e) => {
     const v = e.target.closest('[data-v]')?.dataset.v;
     if (v) { given.value = (Number(v) / 100).toFixed(2).replace('.', ','); upd(); }
@@ -1230,6 +1303,7 @@ async function cardPay() {
   const po = state.payOpts || {};
   const total = cartTotal() + (po.tip || 0) - (po.cashPart || 0);
   if (!total) return;
+  dispPay({ status: 'pay', method: 'card', total: cartTotal() + (po.tip || 0), ...(po.cashPart ? { given: po.cashPart } : {}) });
   if (isApp) return payApp(total);
   if (state.health?.cardMode === 'switch') return paySwitch(total);
   if (!state.health?.readerId) { toast('Bitte zuerst ein Terminal koppeln', true); return setView('settings'); }
@@ -1384,6 +1458,7 @@ document.addEventListener('visibilitychange', () => {
 
 function showDone(order) {
   try { autoPrint(order); } catch {}
+  try { dispDone(order); } catch {}
   const donated = order.items.reduce((s, i) => s + (i.kind === 'depositDonate' ? (i.donation || 0) * i.qty : 0), 0);
   const onlyDonation = donated && order.total === 0 && order.items.every((i) => i.kind === 'depositDonate');
   openSheet(`<div class="center"><div class="icon-ok">${onlyDonation ? '♥' : '✓'}</div><h3>${onlyDonation ? 'Danke für die Spende!' : order.total < 0 ? 'Pfand ausgezahlt' : order.total === 0 ? 'Bon abgeschlossen' : order.method === 'card' ? 'Karte bezahlt' : 'Bar bezahlt'}</h3>
@@ -2789,6 +2864,52 @@ $('#vMode').onchange = () => { $('#vValWrap').style.display = $('#vMode').value 
 $('#vValue').onchange = () => saveExtra({ voucher: { mode: $('#vMode').value, value: parseMoney($('#vValue').value) } });
 $('#tipPrompt').onchange = () => saveExtra({ tipPrompt: $('#tipPrompt').checked });
 $('#bOpen').onclick = () => { location.hash = 'preise'; };
+$('#custDisp').checked = custOn();
+$('#custDisp').onchange = (e) => { lsSet('pos-customer-display', e.target.checked ? '1' : '0'); disp.last = ''; if (e.target.checked) pushDisplay(true); else api.call('PUT', 'api/display', { status: 'idle' }).catch(() => {}); };
+$('#bEdit').onclick = () => openBoardEditor();
+function openBoardEditor() {
+  const cfg = state.settings.board || {};
+  const act = state.products.filter((p) => p.active !== false);
+  // Reihenfolge: gespeicherte zuerst, dann übrige (ausgeblendet bzw. bei „alle“ eingeblendet)
+  const on = new Set(Array.isArray(cfg.items) ? cfg.items : act.map((p) => p.id));
+  let order = [...(Array.isArray(cfg.items) ? cfg.items.filter((id) => act.some((p) => p.id === id)) : []), ...act.map((p) => p.id).filter((id) => !(cfg.items || []).includes(id))];
+  const desc = { ...(cfg.desc || {}) };
+  let first = true;
+  const draw = () => {
+    const keep = first ? {} : { t: $('#beTitle')?.value, s: $('#beSub')?.value, f: $('#beFoot')?.value };
+    first = false;
+    openSheet(`<h3>Preistafel bearbeiten</h3>
+      <label class="f"><span>Überschrift</span><input class="input" id="beTitle" maxlength="60" placeholder="${esc(state.settings.shopName || 'Preise')}" value="${esc(keep.t ?? cfg.title ?? '')}"></label>
+      <label class="f"><span>Untertitel (optional)</span><input class="input" id="beSub" maxlength="120" placeholder="z. B. Cocktailbar des TSV · Stadtfest 2026" value="${esc(keep.s ?? cfg.subtitle ?? '')}"></label>
+      <label class="f"><span>Fußzeile</span><input class="input" id="beFoot" maxlength="200" placeholder="Bar & Karte" value="${esc(keep.f ?? cfg.footer ?? '')}"></label>
+      <p class="hint">Artikel an- oder abhaken, mit ▲▼ sortieren. Die Beschreibung steht klein unter dem Namen. Die Kategorien erscheinen in der Reihenfolge ihres ersten Artikels.</p>
+      <div id="beRows">${order.map((id, i) => { const p = act.find((x) => x.id === id); return `<div class="be-row ${on.has(id) ? '' : 'off'}" data-id="${esc(id)}">
+        <input type="checkbox" data-on style="width:22px;height:22px" ${on.has(id) ? 'checked' : ''}>
+        <span class="nm">${esc(p.name)} <span class="hint num">${eur(p.price)} · ${esc(p.category || '')}</span></span>
+        <span class="mv"><button data-mv="-1" ${i ? '' : 'disabled'}>▲</button> <button data-mv="1" ${i < order.length - 1 ? '' : 'disabled'}>▼</button></span>
+        <input class="input d" data-desc maxlength="80" placeholder="Beschreibung, z. B. Rum, Limette, Minze" value="${esc(desc[id] || '')}"></div>`; }).join('')}</div>
+      <div class="actions two"><button class="btn" data-x="cancel">Abbrechen</button><button class="btn primary" data-x="save">Speichern</button></div>`);
+    $('#sheet').oninput = (e) => { const r = e.target.closest('.be-row'); if (r && e.target.matches('[data-desc]')) desc[r.dataset.id] = e.target.value; };
+    $('#sheet').onchange = (e) => { const r = e.target.closest('.be-row'); if (r && e.target.matches('[data-on]')) { e.target.checked ? on.add(r.dataset.id) : on.delete(r.dataset.id); r.classList.toggle('off', !e.target.checked); } };
+    $('#sheet').onclick = async (e) => {
+      const mv = e.target.closest('[data-mv]');
+      if (mv) {
+        const id = mv.closest('.be-row').dataset.id, i = order.indexOf(id), j = i + Number(mv.dataset.mv);
+        [order[i], order[j]] = [order[j], order[i]];
+        const y = $('#sheet').scrollTop; draw(); $('#sheet').scrollTop = y; return;
+      }
+      const x = e.target.closest('[data-x]')?.dataset.x;
+      if (x === 'cancel') closeSheet();
+      if (x === 'save') {
+        try {
+          state.settings = await api.call('PUT', 'api/settings', { board: { title: $('#beTitle').value, subtitle: $('#beSub').value, footer: $('#beFoot').value, items: order.filter((id) => on.has(id)), desc } });
+          closeSheet(); toast('Preistafel gespeichert');
+        } catch (err) { toast(err.message, true); }
+      }
+    };
+  };
+  draw();
+}
 $('#saveSettings').onclick = async () => {
   try {
     state.settings = await api.call('PUT', 'api/settings', { shopName: $('#setShop').value, receiptFooter: $('#setFooter').value, noVat: $('#setNoVat').checked, vatNote: $('#setVatNote').value });
@@ -2981,6 +3102,10 @@ $('#kOpen').onclick = () => { location.hash = 'bar'; };
 // ---------------- Preistafel (#preise) ----------------
 const board = { timer: null };
 const isBoard = () => location.hash === '#preise';
+async function pollDisplay() {
+  try { board.display = await api.call('GET', 'api/display'); } catch { board.display = null; }
+  renderCustomer();
+}
 async function loadBoard() {
   try {
     const [settings, products] = await Promise.all([api.call('GET', 'api/settings'), api.call('GET', 'api/products')]);
@@ -2991,29 +3116,60 @@ async function loadBoard() {
 }
 function renderBoard() {
   const s = state.settings, hh = hhNow();
-  $('#bTitle').textContent = s.shopName || 'Preise';
+  const cfg = s.board || {};
+  $('#bTitle').textContent = cfg.title || s.shopName || 'Preise';
+  $('#bSub').hidden = !cfg.subtitle; $('#bSub').textContent = cfg.subtitle || '';
   $('#bClock').textContent = new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
-  const active = state.products.filter((p) => p.active !== false);
+  const active = boardProducts();
   const hhAny = hh && active.some((p) => curPrice(p) !== p.price);
   $('#bHH').hidden = !hhAny;
   $('#bHH').textContent = `🍹 Happy Hour bis ${s.happyHour?.to} Uhr`;
   const cats = [...new Set(active.map((p) => p.category || 'Sonstiges'))];
   $('#bList').innerHTML = cats.map((c) => `<div class="b-cat"><h2>${esc(c)}</h2>${active.filter((p) => (p.category || 'Sonstiges') === c).map((p) => {
     const cp = curPrice(p), out = isOut(p);
+    const ds = cfg.desc?.[p.id];
     return `<div class="b-item ${cp !== p.price ? 'hh' : ''} ${out ? 'out' : ''}"><span class="nm">${esc(p.name)}</span>${out ? '<span class="tag">aus</span>' : ''}<span class="dots"></span>
-      <span class="pr num">${cp !== p.price ? `<s>${eur(p.price)}</s>` : ''}${eur(cp)}</span></div>`;
+      <span class="pr num">${cp !== p.price ? `<s>${eur(p.price)}</s>` : ''}${eur(cp)}</span>${ds ? `<span class="ds">${esc(ds)}</span>` : ''}</div>`;
   }).join('')}</div>`).join('');
   const deps = [...new Set(active.map((p) => p.depositId).filter(Boolean))].map((id) => depTypes().find((d) => d.id === id)).filter(Boolean);
   const nextHH = !hh && s.happyHour?.enabled && active.some((p) => Number.isFinite(p.hhPrice) && p.hhPrice !== null && p.hhPrice < p.price);
   $('#bFoot').textContent = [deps.length ? `Zzgl. ${deps.map((d) => `${eur(d.amount)} ${d.name}`).join(' / ')} je Becher – Rückgabe am Stand` : '',
-    nextHH ? `Happy Hour täglich ${s.happyHour.from}–${s.happyHour.to} Uhr` : '', 'Bar & Karte'].filter(Boolean).join(' · ');
+    nextHH ? `Happy Hour täglich ${s.happyHour.from}–${s.happyHour.to} Uhr` : '', cfg.footer || 'Bar & Karte'].filter(Boolean).join(' · ');
+  renderCustomer();
+}
+// Artikel der Tafel: eigene Auswahl/Reihenfolge oder alle aktiven
+function boardProducts() {
+  const items = state.settings.board?.items;
+  const act = state.products.filter((p) => p.active !== false);
+  if (!Array.isArray(items)) return act;
+  return items.map((id) => act.find((p) => p.id === id)).filter(Boolean);
+}
+// Kundenansicht: aktueller Bon, Bezahlen, Danke + Abholnummer
+function renderCustomer() {
+  const d = board.display || { status: 'idle' };
+  const age = Date.now() - (d.at || 0);
+  const show = (d.status === 'done' && age < 20000) || (['cart', 'pay'].includes(d.status) && age < 10 * 60000 && d.lines?.length);
+  $('#board').classList.toggle('cust', Boolean(show));
+  if (!show) { $('#bCust').innerHTML = ''; return; }
+  if (d.status === 'done') {
+    $('#bCust').innerHTML = `<div class="c-done"><div class="t">Vielen Dank!</div><div class="c-row">
+      ${d.change ? `<div class="c-sum"><div class="l">Rückgeld</div><div class="v num">${eur(d.change)}</div></div>` : ''}
+      ${d.number ? `<div class="c-sum"><div class="l">Deine Abholnummer</div><div class="n num">${d.number}</div><div class="msg">Wir rufen dich an der Bar auf</div></div>` : ''}</div></div>`;
+    return;
+  }
+  const pay = d.status === 'pay';
+  $('#bCust').innerHTML = `<div class="c-lines">${d.lines.map((l) => `<div class="c-line ${l.amount < 0 ? 'neg' : ''}"><span>${l.qty} × ${esc(l.name)}${l.sub ? `<span class="s">${esc(l.sub)}</span>` : ''}</span><span class="a num">${eur(l.amount)}</span></div>`).join('')}</div>
+    <div class="c-sum"><div class="l">${d.total < 0 ? 'Du bekommst zurück' : 'Zu zahlen'}</div><div class="v num">${eur(Math.abs(d.total))}</div>
+      ${pay && d.method === 'cash' && d.given != null ? `<div class="msg num">Gegeben ${eur(d.given)}</div>${d.change != null ? `<div class="chg num">Rückgeld ${eur(d.change)}</div>` : ''}` : ''}
+      ${pay && d.method === 'card' ? `<div class="msg">${d.given ? `Bar ${eur(d.given)} · ` : ''}Bitte Karte ans Terminal halten 💳</div>` : ''}</div>`;
 }
 $('#bBack').onclick = () => { history.replaceState(null, '', location.pathname); applyRoute(); };
 function applyRoute() {
   const bOn = isBoard();
   document.body.classList.toggle('board-mode', bOn);
   clearInterval(board.timer);
-  if (bOn) { closeSheet(); loadBoard(); board.timer = setInterval(loadBoard, 30000); try { navigator.wakeLock?.request('screen'); } catch {} }
+  clearInterval(board.dtimer);
+  if (bOn) { closeSheet(); loadBoard(); board.timer = setInterval(loadBoard, 30000); pollDisplay(); board.dtimer = setInterval(pollDisplay, 1000); try { navigator.wakeLock?.request('screen'); } catch {} }
   const on = isKitchen();
   document.body.classList.toggle('kitchen-mode', on);
   clearInterval(kitchen.timer); clearInterval(kitchen.tick);
