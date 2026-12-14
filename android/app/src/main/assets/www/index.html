@@ -168,6 +168,25 @@ body.novat .vat-only{display:none!important}
 .tile .old{text-decoration:line-through;opacity:.6;font-size:12px;margin-right:5px}
 .tile.hh .p{color:var(--accent);font-weight:700}
 .tile.out{opacity:.55}
+.tile .age{position:absolute;left:8px;top:8px;font-size:10px;font-weight:800;border:1.5px solid currentColor;border-radius:50%;width:22px;height:22px;display:grid;place-items:center;opacity:.65}
+.tile .age ~ .n{padding-left:26px}
+.tile .left{display:inline-block;font-size:11px;font-weight:700;color:#8a5a00;background:#fbe9c4;border-radius:6px;padding:1px 6px;margin-left:6px}
+.age-ico{font-size:54px;line-height:1}
+#offBanner{background:#2f3b52;color:#fff;cursor:pointer}
+/* Live-Umsatz */
+#live{display:none;min-height:100dvh;background:var(--bg);padding:calc(16px + env(safe-area-inset-top)) 16px 30px;max-width:620px;margin:0 auto}
+body.live-mode #app,body.live-mode #board{display:none}
+body.live-mode #live{display:block}
+.lv-head{display:flex;justify-content:space-between;align-items:baseline}
+.lv-head h1{font-size:22px;margin:0}
+.lv-big{font-size:46px;font-weight:800;letter-spacing:-.02em;margin:6px 0 2px}
+.lv-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}
+.lv-grid .panel{margin:0;padding:12px 14px}
+.lv-grid .k{font-size:12px;color:var(--muted);font-weight:600}
+.lv-grid .v{font-size:22px;font-weight:800;margin-top:2px}
+.lv-bars{display:flex;align-items:flex-end;gap:4px;height:90px;margin-top:8px}
+.lv-bars div{flex:1;background:var(--accent);border-radius:4px 4px 0 0;min-height:2px;position:relative}
+.lv-bars span{position:absolute;bottom:-18px;left:0;right:0;text-align:center;font-size:10px;color:var(--muted)}
 .tile.out .n::after{content:" · leer?";font-size:11px;color:var(--danger);font-weight:700}
 .hh-banner{margin:0 0 10px;padding:9px 14px;border-radius:12px;background:var(--accent);color:#fff;font-weight:700;font-size:14px}
 .cart-extra{display:flex;gap:8px;margin:0 0 8px}
@@ -398,6 +417,7 @@ textarea.input{height:auto;padding:10px 12px;min-height:70px;resize:vertical}
   </header>
 
   <main>
+    <div id="offBanner" class="banner" hidden></div>
     <div id="lowBanner" class="banner" hidden style="background:#f6dcd8;color:#8a2a20;cursor:pointer"></div>
     <div id="demoBanner" class="banner" hidden>Demo-Modus: Kartenzahlungen werden nur simuliert.</div>
 
@@ -484,7 +504,7 @@ textarea.input{height:auto;padding:10px 12px;min-height:70px;resize:vertical}
           <p class="hint">Rezepte legst du beim Artikel fest (Artikel antippen → Rezept). Mit Bestand zeigt die Kasse, wie viel noch da ist.</p>
           <ul class="list" id="ingList"></ul>
           <div class="inv-cta" id="invCta"></div>
-          <div class="row" style="margin-top:10px;flex-wrap:wrap"><button class="btn sm" id="buyStart">Nachkauf buchen</button><button class="btn sm" id="lossStart">Bruch &amp; Verluste</button><button class="btn sm" id="areasEdit">Bereiche</button></div>
+          <div class="row" style="margin-top:10px;flex-wrap:wrap"><button class="btn sm primary" id="planStart">Einkaufsvorschlag für morgen</button><button class="btn sm" id="buyStart">Nachkauf buchen</button><button class="btn sm" id="lossStart">Bruch &amp; Verluste</button><button class="btn sm" id="areasEdit">Bereiche</button></div>
           <h2 class="sec">Inventuren</h2>
           <ul class="list" id="invList"></ul>
           <h2 class="sec">Letzte Nachkäufe</h2>
@@ -582,6 +602,18 @@ textarea.input{height:auto;padding:10px 12px;min-height:70px;resize:vertical}
           <p class="hint" style="margin-bottom:0">Helfergetränke und Wertmarken bucht ihr im Bon über „👤 Helfergetränk“ bzw. „🎟 Wertmarke“ (bei „Keine Wertmarken“ ist der Knopf ausgeblendet). Sie zählen beim Zutatenverbrauch mit, aber nicht als Umsatz; Pfand wird normal berechnet. Bei Barzahlung gibt es „Stimmt so“ (Rest als Trinkgeld) und „Rest mit Karte“.</p>
         </div>
 
+        <h2 class="sec">Jugendschutz</h2>
+        <div class="panel">
+          <label class="row" style="margin:0"><input type="checkbox" id="ageCheck" style="width:20px;height:20px"> Vor dem Bezahlen „Alter geprüft?“ fragen</label>
+          <p class="hint" style="margin-bottom:0">Gilt für Artikel ab 16 bzw. 18. Automatisch aus dem Rezept: Spirituosen → ab 18, Wein/Sekt/Bier → ab 16. Je Artikel änderbar (Artikel bearbeiten → Altersfreigabe).</p>
+        </div>
+
+        <h2 class="sec">Live-Umsatz fürs Handy</h2>
+        <div class="panel">
+          <p class="hint" style="margin-top:0">Für Vorstand oder Kassenwart: Umsatz, Bons, Becher im Umlauf und Kassenstand, nur zum Ansehen. Ist eine Kassen-PIN gesetzt, wird sie abgefragt.</p>
+          <div class="row" style="flex-wrap:wrap"><input class="input num" id="lvUrl" readonly style="flex:1;min-width:200px;font-size:14px"><button class="btn sm primary" id="lvOpen">Öffnen</button></div>
+        </div>
+
         <h2 class="sec">Preistafel für Gäste</h2>
         <div class="panel">
           <p class="hint" style="margin-top:0">Große Preisliste für ein Tablet oder einen Fernseher am Stand. Zeigt Happy-Hour-Preise und streicht Cocktails durch, deren Zutaten laut Bestand leer sind.</p>
@@ -647,6 +679,12 @@ textarea.input{height:auto;padding:10px 12px;min-height:70px;resize:vertical}
   <div class="k-grid" id="kGrid"></div>
 </div>
 
+<div id="live">
+  <div class="lv-head"><h1 id="lvTitle">Live-Umsatz</h1><span class="hint num" id="lvTime"></span></div>
+  <div id="lvBody"><p class="hint">Lädt …</p></div>
+  <p class="hint" style="text-align:center;margin-top:20px">Aktualisiert sich alle 30 Sekunden · nur lesen</p>
+</div>
+
 <div id="board">
   <div class="b-head"><h1 id="bTitle"></h1><span class="b-clock num" id="bClock"></span></div>
   <div class="b-sub" id="bSub" hidden></div>
@@ -710,13 +748,28 @@ const SWITCH_KEY = 'pos-switch-pending';
 const getPin = () => { try { return sessionStorage.getItem(PIN_KEY) || ''; } catch { return ''; } };
 const setPin = (p) => { try { sessionStorage.setItem(PIN_KEY, p); } catch {} };
 
+const CACHE_GET = ['api/products', 'api/settings', 'api/ingredients'];
+function offlineError() { const e = new Error('Server nicht erreichbar'); e.offline = true; return e; }
 function remoteApi() {
   async function call(method, path, body, retry = true) {
-    const r = await fetch(path, {
-      method,
-      headers: { 'Content-Type': 'application/json', 'X-POS-PIN': getPin() },
-      body: body ? JSON.stringify(body) : undefined,
-    });
+    let r;
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), method === 'GET' ? 15000 : 10000);
+    try {
+      r = await fetch(path, {
+        method, signal: ctrl.signal,
+        headers: { 'Content-Type': 'application/json', 'X-POS-PIN': getPin() },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+    } catch {
+      clearTimeout(t);
+      setOnline(false);
+      // Artikel/Einstellungen aus dem Zwischenspeicher, damit weiterkassiert werden kann
+      if (method === 'GET' && CACHE_GET.includes(path)) { const c = lsGet('pos-cache:' + path); if (c) return JSON.parse(c); }
+      throw offlineError();
+    }
+    clearTimeout(t);
+    setOnline(true);
     if (r.status === 401 && retry) {
       const pin = prompt('Kassen-PIN eingeben');
       if (pin == null) throw new Error('PIN erforderlich');
@@ -725,6 +778,7 @@ function remoteApi() {
     }
     const data = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(data.error || `Fehler ${r.status}`);
+    if (method === 'GET' && CACHE_GET.includes(path)) lsSet('pos-cache:' + path, JSON.stringify(data));
     return data;
   }
   return { demo: false, remote: true, call };
@@ -809,7 +863,72 @@ async function initApi() {
     }
   } catch {}
   api = localApi();
-  if (isApp) { const x = appInfo(); if (x.serverUrl) toast(`Server ${x.serverUrl} nicht erreichbar – Daten nur auf diesem Gerät`, true); }
+  if (isApp) { const x = appInfo(); if (x.serverUrl) state.localFallback = x.serverUrl; }
+}
+
+// ---------------- Offline: Barverkäufe zwischenspeichern und nachsenden ----------------
+let online = true;
+const QKEY = 'pos-offline-queue';
+const queue = () => { try { return JSON.parse(lsGet(QKEY) || '[]'); } catch { return []; } };
+const setQueue = (q) => { lsSet(QKEY, JSON.stringify(q)); renderOffBanner(); };
+function setOnline(v) {
+  if (online === v) return;
+  online = v;
+  renderOffBanner();
+  if (v) syncOffline();
+}
+function renderOffBanner() {
+  const b = $('#offBanner');
+  if (!b) return;
+  const n = queue().length;
+  if (state.localFallback) { b.hidden = false; b.textContent = `⚠ Keine Verbindung zum Kassen-Server – Verkäufe bleiben nur auf diesem Gerät. Tippen zum Neu verbinden.`; return; }
+  b.hidden = online && !n;
+  b.textContent = !online ? `📴 Offline – nur Barzahlung. ${n ? `${n} ${n === 1 ? 'Verkauf wartet' : 'Verkäufe warten'} auf den Server.` : 'Verkäufe werden gespeichert und nachgesendet.'}`
+    : `⟳ ${n} ${n === 1 ? 'Offline-Verkauf wird' : 'Offline-Verkäufe werden'} nachgesendet …`;
+}
+let syncing = false;
+async function syncOffline() {
+  if (syncing || !api?.remote) return;
+  const q = queue();
+  if (!q.length) return;
+  syncing = true;
+  let sent = 0;
+  try {
+    for (const job of q) {
+      try {
+        await api.call('POST', 'api/orders', { ...job.body, offlineId: job.id, offlineAt: job.at });
+        sent++;
+      } catch (err) {
+        if (err.offline) break;
+        // vom Server abgelehnt (z. B. Artikel gelöscht): aufbewahren, damit nichts verloren geht
+        const bad = JSON.parse(lsGet('pos-offline-failed') || '[]'); bad.push({ ...job, error: err.message }); lsSet('pos-offline-failed', JSON.stringify(bad));
+        toast(`Offline-Verkauf abgelehnt: ${err.message}`, true);
+        sent++;
+      }
+      setQueue(queue().filter((j) => j.id !== job.id));
+    }
+  } finally { syncing = false; }
+  if (sent) { toast(`${sent} ${sent === 1 ? 'Offline-Verkauf' : 'Offline-Verkäufe'} nachgesendet`); loadCash?.(); }
+}
+setInterval(() => {
+  if (!api?.remote) return;
+  if (!online || queue().length) api.call('GET', 'api/health').then(() => syncOffline()).catch(() => {});
+}, 10000);
+// Vorläufigen Beleg aus dem Bon bauen, solange der Server nicht erreichbar ist
+function offlineSale(body, given, tip) {
+  const id = body.offlineId;
+  const at = new Date().toISOString();
+  setQueue([...queue(), { id, at, body }]);
+  const items = [];
+  for (const l of state.cart) {
+    const p = l.productId && state.products.find((x) => x.id === l.productId);
+    const dep = p && depTypes().find((d) => d.id === p.depositId);
+    items.push({ name: l.name, qty: l.qty, price: l.price, vat: l.vat || 0 });
+    if (dep) items.push({ kind: 'deposit', name: dep.name, qty: l.qty, price: dep.amount, vat: 0 });
+  }
+  if (tip > 0) items.push({ kind: 'tip', name: 'Trinkgeld', qty: 1, price: tip, vat: 0 });
+  const total = items.reduce((s2, i) => s2 + i.price * i.qty, 0);
+  return { id, offline: true, number: '–', createdAt: at, paidAt: at, items, total, vat: [], method: 'cash', status: 'paid', cash: { given: Math.max(given, total), change: Math.max(0, given - total) } };
 }
 
 // ---------------- UI-Helfer ----------------
@@ -895,9 +1014,48 @@ async function loadProducts() { state.products = await api.call('GET', 'api/prod
 const hhNow = () => happyHourActive(state.settings.happyHour);
 const curPrice = (p) => priceOf(p, hhNow());
 const ingById = (id) => (state.ingredients || []).find((g) => g.id === id);
-function isOut(p) {
-  return (p.recipe || []).some((r) => { const g = ingById(r.ingredientId); return g && g.remaining != null && g.remaining < r.amount; });
+function isOut(p) { return possibleOf(p) <= 0; }
+// Jugendschutz: Altersfreigabe je Artikel (fest eingestellt oder aus dem Rezept)
+function ageOf(p) {
+  if (p.age != null) return p.age;
+  let a = 0;
+  for (const r of p.recipe || []) {
+    const g = ingById(r.ingredientId);
+    if (!g) continue;
+    if (g.category === 'Spirituosen' || /rum|wodka|vodka|gin\b|tequila|whisk|likör|korn|schnaps|cachaça|aperol|campari/i.test(g.name)) return 18;
+    if (g.category === 'Wein & Sekt' || /bier|wein|sekt|prosecco|cidre|radler/i.test(g.name)) a = 16;
+  }
+  return a;
 }
+function ageConfirm() {
+  if (!state.settings.ageCheck || state.ageOk) return Promise.resolve(true);
+  const lines = state.cart.filter((l) => l.productId).map((l) => ({ l, a: ageOf(state.products.find((p) => p.id === l.productId) || {}) })).filter((x) => x.a);
+  if (!lines.length) return Promise.resolve(true);
+  const max = Math.max(...lines.map((x) => x.a));
+  return new Promise((resolve) => {
+    openSheet(`<div class="center"><div class="age-ico">🔞</div><h3>Alter geprüft?</h3>
+      <p>Der Bon enthält Getränke <b>ab ${max}</b>:<br>${lines.filter((x) => x.a === max).map((x) => esc(x.l.name)).join(', ')}</p>
+      <p class="hint">Im Zweifel Ausweis zeigen lassen. Spirituosen-Mixgetränke erst ab 18 (§ 9 JuSchG).</p>
+      <div class="actions two"><button class="btn" data-x="no">Abbrechen</button><button class="btn primary" data-x="ok">Alter geprüft ✓</button></div></div>`);
+    $('#sheet').onclick = (e) => {
+      const x = e.target.closest('[data-x]')?.dataset.x;
+      if (!x) return;
+      closeSheet();
+      if (x === 'ok') state.ageOk = true;
+      resolve(x === 'ok');
+    };
+  });
+}
+// Wie viele Stück sind laut Zutatenbestand noch möglich?
+function possibleOf(p) {
+  let n = Infinity;
+  for (const r of p.recipe || []) {
+    const g = ingById(r.ingredientId);
+    if (g && g.remaining != null && r.amount > 0) n = Math.min(n, Math.floor(Math.max(0, g.remaining) / r.amount + 1e-9));
+  }
+  return n;
+}
+setInterval(() => { if (state.view === 'pos' && !document.hidden && state.ingredients?.length) loadIngredients().then(renderCatalog); }, 60000);
 function renderHHBanner() {
   const hh = state.settings.happyHour;
   const on = hhNow() && state.products.some((p) => p.active !== false && curPrice(p) !== p.price);
@@ -925,8 +1083,8 @@ function renderCatalog() {
     const q = qtyOf(p.id);
     const cp = curPrice(p);
     return `<button class="tile ${q ? 'has-q' : ''} ${cp !== p.price ? 'hh' : ''} ${isOut(p) ? 'out' : ''}" data-id="${p.id}" style="--c:${esc(p.color)}">
-      ${q ? `<span class="q num">${q}</span>` : ''}
-      <span class="n">${esc(p.name)}</span><span>${cp !== p.price ? `<span class="old num">${eur(p.price)}</span>` : ''}<span class="p num">${eur(cp)}</span>${depOf(p.id) ? `<div class="dep num">+ ${eur(depOf(p.id).amount)} Pfand</div>` : ''}</span></button>`;
+      ${q ? `<span class="q num">${q}</span>` : ''}${ageOf(p) ? `<span class="age num">${ageOf(p)}</span>` : ''}
+      <span class="n">${esc(p.name)}</span><span>${cp !== p.price ? `<span class="old num">${eur(p.price)}</span>` : ''}<span class="p num">${eur(cp)}</span>${(() => { const n = possibleOf(p); return n > 0 && n <= 5 ? `<span class="left num">noch ${n}</span>` : ''; })()}${depOf(p.id) ? `<div class="dep num">+ ${eur(depOf(p.id).amount)} Pfand</div>` : ''}</span></button>`;
   }).join('') + `<button class="tile custom" id="customAmount"><span class="n">+ Freier Betrag</span><span class="p">Betrag eintippen</span></button>` + retTiles;
 }
 $('#cats').addEventListener('click', (e) => { const b = e.target.closest('[data-cat]'); if (b) { state.cat = b.dataset.cat; renderCatalog(); } });
@@ -975,6 +1133,7 @@ function syncCart() {
 }
 function renderCart() {
   syncCart();
+  if (!state.cart.length) state.ageOk = false;
   pushDisplay();
   const lines = $('#lines');
   if (!state.cart.length) lines.innerHTML = `<li class="empty">Tippe auf einen Artikel,<br>um ihn hinzuzufügen.</li>`;
@@ -1224,13 +1383,14 @@ function dispDone(order) {
     number: order.kitchen ? order.number : null, pickup: Boolean(order.kitchen) });
   disp.doneUntil = Date.now() + 20000;
 }
-function finishSale() { state.payOpts = null; if (state.ingredients.length) setTimeout(loadIngredients, 300); $('#kNote').value = ''; state.cart = []; renderCart(); renderCatalog(); document.body.classList.remove('cart-open'); }
+function finishSale() { state.payOpts = null; state.ageOk = false; clearTimeout(state.ingT); state.ingT = setTimeout(() => loadIngredients().then(renderCatalog), 1500); if (state.ingredients.length) setTimeout(loadIngredients, 300); $('#kNote').value = ''; state.cart = []; renderCart(); renderCatalog(); document.body.classList.remove('cart-open'); }
 
 // Barzahlung
 $('#payCash').onclick = async () => {
   const total = cartTotal();
   if (!state.cart.length) return;
-  try { state.cash = await api.call('GET', 'api/cash'); } catch {}
+  if (!(await ageConfirm())) return;
+  try { state.cash = await api.call('GET', 'api/cash'); } catch (err) { if (err.offline) state.cash = null; }
   if (state.cash && !state.cash.session) return openDrawerSheet(() => $('#payCash').click(), 'Vor dem ersten Barverkauf bitte die Kasse öffnen.');
   if (total <= 0) return openPayoutSheet();
   const notes = [500, 1000, 2000, 5000, 10000, 20000].filter((n) => n > total).slice(0, 5);
@@ -1270,7 +1430,11 @@ $('#payCash').onclick = async () => {
       const tip = x === 'keep' ? g - total : 0;
       e.target.disabled = true;
       try {
-        const order = await api.call('POST', 'api/orders', { items: orderItems(tip), kitchenNote: kitchenNote(), method: 'cash', cashGiven: g });
+        // offlineId dient auch online als Schlüssel gegen doppelte Buchung (falls die Antwort verloren geht)
+        const body = { items: orderItems(tip), kitchenNote: kitchenNote(), method: 'cash', cashGiven: g, offlineId: 'off-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7) };
+        let order;
+        try { order = await api.call('POST', 'api/orders', body); }
+        catch (err) { if (!err.offline) throw err; order = offlineSale(body, g, tip); }
         finishSale();
         showDone(order);
       } catch (err) { toast(err.message, true); e.target.disabled = false; }
@@ -1279,7 +1443,11 @@ $('#payCash').onclick = async () => {
 };
 
 // Kartenzahlung über SumUp Solo
-$('#payCard').onclick = () => startCard({});
+$('#payCard').onclick = async () => {
+  if (!online && api.remote) return toast('Offline – Kartenzahlung braucht den Server. Bitte bar kassieren.', true);
+  if (!(await ageConfirm())) return;
+  startCard({});
+};
 // Trinkgeld-Abfrage (optional) vor der Kartenzahlung
 function startCard(opts) {
   state.payOpts = opts;
@@ -1465,6 +1633,7 @@ function showDone(order) {
     <div class="big num">${eur(onlyDonation ? donated : Math.abs(order.total))}</div>
     ${donated && !onlyDonation ? `<div class="change"><span>Pfandspende ♥</span><strong class="num">${eur(donated)}</strong></div>` : ''}
     ${order.kitchen ? `<div class="pickup">Abholnummer<b class="num">${order.number}</b>Bestellung ist an die Bar gegangen</div>` : ''}
+    ${order.offline ? `<p class="hint" style="color:#2f3b52;font-weight:700">📴 Offline gespeichert – wird automatisch nachgesendet, sobald der Server wieder erreichbar ist. Bar-Bestellungen bitte direkt ansagen.</p>` : ''}
     ${order.cash?.change && order.total > 0 ? `<div class="change"><span>Rückgeld</span><strong class="num">${eur(order.cash.change)}</strong></div>` : ''}
     <div class="actions two"><button class="btn" data-x="receipt">Beleg</button><button class="btn primary" data-x="new">Neuer Verkauf</button></div></div>`);
   $('#sheet').onclick = (e) => {
@@ -2206,6 +2375,45 @@ $('#buyList').addEventListener('click', async (e) => {
   catch (err) { toast(err.message, true); }
 });
 // Mengen im Fenster: je Zutat Anzahl Gebinde (bzw. Einheit, wenn kein Gebinde hinterlegt)
+// Einkaufsvorschlag für morgen: Verbrauch des letzten Verkaufstags × Erwartung + Puffer − Bestand
+async function openPlan() {
+  let u;
+  try { await loadIngredients(); u = await api.call('GET', 'api/usage?last=1'); } catch (err) { return toast(err.message, true); }
+  let factor = Number(lsGet('pos-plan-factor') || 1), buf = Number(lsGet('pos-plan-buf') ?? 15);
+  if (!Number.isFinite(buf)) buf = 15;
+  const opts = [[0.75, 'weniger'], [1, 'gleich viel'], [1.25, 'mehr'], [1.5, 'viel mehr']];
+  const list = () => shoppingList(u, factor, buf);
+  const draw = () => {
+    const l = list(), buy = l.filter((x) => x.missing > 0);
+    openSheet(`<h3>Einkaufsvorschlag für morgen</h3>
+      <p class="hint" style="margin-top:0">${u.salesDays ? `Basis: Verbrauch am <b>${dayLabel(u.from)}</b>, abzüglich aktuellem Bestand.` : 'Noch keine Verkäufe – Vorschlag erst nach dem ersten Verkaufstag möglich.'}</p>
+      <div class="hint" style="font-weight:600;margin-bottom:6px">Morgen erwarten wir …</div>
+      <div class="seg" style="margin-bottom:10px">${opts.map(([f, t]) => `<button data-f="${f}" class="${f === factor ? 'on' : ''}">${t}</button>`).join('')}</div>
+      <label class="f" style="width:150px"><span>Puffer (%)</span><input class="input num" id="planBuf" type="number" min="0" max="200" step="5" value="${buf}"></label>
+      <div id="planList">${shoppingHtml(l)}</div>
+      ${u.withoutRecipe?.length ? `<p class="hint">Ohne Rezept (nicht berücksichtigt): ${u.withoutRecipe.map((x) => esc(x.name)).join(', ')}</p>` : ''}
+      <div class="actions two"><button class="btn" data-x="print" ${buy.length ? '' : 'disabled'}>Drucken</button><button class="btn primary" data-x="buy" ${buy.length ? '' : 'disabled'}>Als Nachkauf übernehmen</button></div>
+      <div class="actions"><button class="btn" data-x="close">Schließen</button></div>`);
+    $('#planBuf').onchange = (e) => { buf = Math.max(0, Math.min(200, Number(e.target.value) || 0)); lsSet('pos-plan-buf', String(buf)); draw(); };
+  };
+  draw();
+  $('#sheet').onclick = (e) => {
+    const f = e.target.closest('[data-f]');
+    if (f) { factor = Number(f.dataset.f); lsSet('pos-plan-factor', String(factor)); return draw(); }
+    const x = e.target.closest('[data-x]')?.dataset.x;
+    const buy = list().filter((r) => r.missing > 0);
+    if (x === 'close') closeSheet();
+    if (x === 'buy') openPurchase(Object.fromEntries(buy.map((r) => [r.id, r.packSize ? r.packsBuy : Math.ceil(r.missing)])));
+    if (x === 'print') {
+      const t = opts.find(([v]) => v === factor)?.[1] || '';
+      $('#printArea').innerHTML = `<div class="receipt num"><div class="c"><b>${esc(state.settings.shopName || 'Kasse')}</b></div>
+        <div class="c"><b>EINKAUF FÜR MORGEN</b></div><div class="c">Basis ${dayLabel(u.from)}, „${t}“, Puffer ${buf} %</div><hr>
+        ${buy.map((r) => `<div class="r"><span>☐ ${esc(r.name)}</span><span>${r.packSize ? `${r.packsBuy} ${esc(r.packLabel || 'Gebinde')}` : amountTxt(Math.ceil(r.missing), r.unit)}</span></div>`).join('')}<hr></div>`;
+      printNow();
+    }
+  };
+}
+$('#planStart').onclick = () => openPlan();
 async function suggestedPurchase() {
   const to = today();
   const from = shiftDay(to, -2);
@@ -2717,6 +2925,9 @@ function editProduct(p) {
       <label class="f vat-only" style="width:110px"><span>MwSt</span><select class="input" id="pVat">${[19, 7, 0].map((v) => `<option value="${v}" ${v === p.vat ? 'selected' : ''}>${v} %</option>`).join('')}</select></label>
     </div>
     <label class="f"><span>Happy-Hour-Preis (optional)</span><input class="input num" id="pHH" inputmode="decimal" value="${Number.isFinite(p.hhPrice) && p.hhPrice !== null ? (p.hhPrice / 100).toFixed(2).replace('.', ',') : ''}" placeholder="leer = kein Sonderpreis"></label>
+    <label class="f"><span>Altersfreigabe (Jugendschutz)</span><select class="input" id="pAge">
+      <option value="" ${p.age == null ? 'selected' : ''}>automatisch aus dem Rezept${isNew ? '' : ` (jetzt: ${ageOf({ ...p, age: null }) ? 'ab ' + ageOf({ ...p, age: null }) : 'keine'})`}</option>
+      ${[[0, 'keine'], [16, 'ab 16'], [18, 'ab 18']].map(([v, t]) => `<option value="${v}" ${p.age === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
     <label class="f"><span>Pfand</span><select class="input" id="pDep"><option value="">kein Pfand</option>${depTypes().map((d) => `<option value="${esc(d.id)}" ${d.id === p.depositId ? 'selected' : ''}>${esc(d.name)} (${eur(d.amount)})</option>`).join('')}</select></label>
     <label class="f"><span>Kategorie</span><input class="input" id="pCat" list="catList" value="${esc(p.category)}"><datalist id="catList">${cats.map((c) => `<option value="${esc(c)}">`).join('')}</datalist></label>
     <div class="f" style="margin:12px 0"><span class="hint" style="display:block;font-weight:600;margin-bottom:5px">Farbe</span><div class="swatches" id="sw">${COLORS.map((c) => `<button data-c="${c}" style="background:${c}" class="${c === color ? 'on' : ''}"></button>`).join('')}</div></div>
@@ -2753,7 +2964,7 @@ function editProduct(p) {
         if (!Number.isFinite(price)) return toast('Bitte gültigen Preis eingeben', true);
         const hhv = $('#pHH').value.trim() ? parseMoney($('#pHH').value) : null;
         if (hhv !== null && !(Number.isFinite(hhv) && hhv < price)) return toast('Happy-Hour-Preis muss kleiner als der normale Preis sein', true);
-        const body = { name: $('#pName').value, price, vat: Number($('#pVat').value), category: $('#pCat').value || 'Sonstiges', color, active: $('#pActive').checked, kitchen: $('#pKitchen').checked, depositId: $('#pDep').value || null, hhPrice: hhv,
+        const body = { name: $('#pName').value, price, vat: Number($('#pVat').value), category: $('#pCat').value || 'Sonstiges', color, active: $('#pActive').checked, kitchen: $('#pKitchen').checked, depositId: $('#pDep').value || null, hhPrice: hhv, age: $('#pAge').value === '' ? null : Number($('#pAge').value),
           ...(state.ingredients.length ? { recipe: readRecipe() } : {}) };
         await api.call(isNew ? 'POST' : 'PUT', isNew ? 'api/products' : `api/products/${p.id}`, body);
         toast('Gespeichert');
@@ -2782,6 +2993,8 @@ async function loadSettings() {
   const vc = voucherCfg(state.settings);
   $('#vMode').value = vc.mode; $('#vValue').value = vc.value ? (vc.value / 100).toFixed(2).replace('.', ',') : ''; $('#vValWrap').style.display = vc.mode === 'value' ? '' : 'none';
   $('#tipPrompt').checked = Boolean(state.settings.tipPrompt);
+  $('#ageCheck').checked = state.settings.ageCheck !== false;
+  $('#lvUrl').value = location.origin + location.pathname + '#live';
   $('#kDemoHint').hidden = !api.demo;
   $('#setNoVat').checked = noVat();
   $('#setVatNote').value = state.settings.vatNote || '';
@@ -2863,6 +3076,9 @@ $('#hhOn').onchange = $('#hhFrom').onchange = $('#hhTo').onchange = () => saveEx
 $('#vMode').onchange = () => { $('#vValWrap').style.display = $('#vMode').value === 'value' ? '' : 'none'; saveExtra({ voucher: { mode: $('#vMode').value, value: parseMoney($('#vValue').value || '0') || undefined } }); };
 $('#vValue').onchange = () => saveExtra({ voucher: { mode: $('#vMode').value, value: parseMoney($('#vValue').value) } });
 $('#tipPrompt').onchange = () => saveExtra({ tipPrompt: $('#tipPrompt').checked });
+$('#ageCheck').onchange = () => saveExtra({ ageCheck: $('#ageCheck').checked });
+$('#lvOpen').onclick = () => { location.hash = 'live'; };
+$('#offBanner').onclick = () => { if (state.localFallback) location.href = state.localFallback; else syncOffline(); };
 $('#bOpen').onclick = () => { location.hash = 'preise'; };
 $('#custDisp').checked = custOn();
 $('#custDisp').onchange = (e) => { lsSet('pos-customer-display', e.target.checked ? '1' : '0'); disp.last = ''; if (e.target.checked) pushDisplay(true); else api.call('PUT', 'api/display', { status: 'idle' }).catch(() => {}); };
@@ -3099,6 +3315,40 @@ $('#kSound').onclick = async () => {
 };
 $('#kBack').onclick = () => { history.replaceState(null, '', location.pathname); applyRoute(); };
 $('#kOpen').onclick = () => { location.hash = 'bar'; };
+// ---------------- Live-Umsatz (#live) ----------------
+const live = { timer: null };
+const isLive = () => location.hash === '#live';
+async function loadLive() {
+  try {
+    const [rep, cash, settings] = await Promise.all([api.call('GET', `api/report?date=${today()}`), api.call('GET', 'api/cash').catch(() => null), api.call('GET', 'api/settings')]);
+    state.settings = settings;
+    renderLive(rep, cash);
+  } catch (err) { $('#lvBody').innerHTML = `<p class="hint" style="color:var(--danger)">${esc(err.message)}</p>`; }
+}
+function renderLive(r, cash) {
+  $('#lvTitle').textContent = state.settings.shopName || 'Live-Umsatz';
+  $('#lvTime').textContent = `Stand ${new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}`;
+  const now = new Date().getHours();
+  const lastHour = r.hours.find((h) => h.hour === now)?.total || 0;
+  const drinks = r.top.reduce((s2, t) => s2 + t.qty, 0);
+  const max = Math.max(1, ...r.hours.map((h) => h.total));
+  const cs = cash?.session;
+  $('#lvBody').innerHTML = `<div class="panel" style="margin-top:12px"><div class="hint">Umsatz heute</div><div class="lv-big num">${eur(r.total)}</div>
+      <div class="hint num">Bar ${eur(r.cash)} · Karte ${eur(r.card)}${r.tips ? ` · davon Trinkgeld ${eur(r.tips)}` : ''}</div></div>
+    <div class="lv-grid num">
+      <div class="panel"><div class="k">Bons</div><div class="v">${r.count}</div></div>
+      <div class="panel"><div class="k">Ø Bon</div><div class="v">${eur(r.average)}</div></div>
+      <div class="panel"><div class="k">Artikel verkauft</div><div class="v">${drinks}</div></div>
+      <div class="panel"><div class="k">Diese Stunde</div><div class="v">${eur(lastHour)}</div></div>
+      <div class="panel"><div class="k">Becher im Umlauf</div><div class="v">${r.cups?.inCirculation ?? '–'}</div></div>
+      <div class="panel"><div class="k">Kasse (Soll)</div><div class="v">${cs ? eur(cs.expected) : '<span style="font-size:15px">geschlossen</span>'}</div></div>
+    </div>
+    ${r.hours.length ? `<div class="panel"><div class="k hint">Umsatz je Stunde</div><div class="lv-bars">${r.hours.map((h) => `<div style="height:${Math.round(h.total / max * 100)}%" title="${h.hour} Uhr: ${eur(h.total)}"><span>${h.hour}</span></div>`).join('')}</div><div style="height:18px"></div></div>` : ''}
+    <h2 class="sec">Top-Artikel</h2>
+    <div class="panel"><div class="brk num">${r.top.slice(0, 6).map((t) => `<div><span>${t.qty} × ${esc(t.name)}</span><span>${eur(t.gross)}</span></div>`).join('') || '<div><span class="hint">Noch nichts verkauft</span></div>'}</div></div>
+    ${r.helperQty || r.voucherQty ? `<p class="hint">Helfergetränke ${r.helperQty} · Wertmarken ${r.voucherQty}</p>` : ''}`;
+}
+
 // ---------------- Preistafel (#preise) ----------------
 const board = { timer: null };
 const isBoard = () => location.hash === '#preise';
@@ -3165,6 +3415,10 @@ function renderCustomer() {
 }
 $('#bBack').onclick = () => { history.replaceState(null, '', location.pathname); applyRoute(); };
 function applyRoute() {
+  const lOn = isLive();
+  document.body.classList.toggle('live-mode', lOn);
+  clearInterval(live.timer);
+  if (lOn) { closeSheet(); loadLive(); live.timer = setInterval(loadLive, 30000); }
   const bOn = isBoard();
   document.body.classList.toggle('board-mode', bOn);
   clearInterval(board.timer);
@@ -3197,7 +3451,8 @@ window.addEventListener('hashchange', applyRoute);
     if (state.health.cardMode === 'cloud' && !state.health.readerId) api.call('GET', 'api/readers').then(loadHealth).catch(() => {});
     // Pi ohne Internet: Server-Uhr an die Uhr dieses Geräts angleichen
     if (api.remote) api.call('POST', 'api/time', { now: Date.now() }).catch(() => {});
-    if (isKitchen() || isBoard()) applyRoute(); else await resumeSwitch();
+    if (isKitchen() || isBoard() || isLive()) applyRoute(); else await resumeSwitch();
+    renderOffBanner(); syncOffline();
   } catch (err) { toast(err.message, true); }
 })();
 </script>

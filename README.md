@@ -32,6 +32,14 @@ Zwei Wege, umschaltbar in den Einstellungen:
 - Artikelverwaltung, Terminal koppeln/auswählen/entkoppeln, Akku-/Online-Status
 - Optionaler PIN-Schutz, Demo-Modus ohne SumUp-Konto
 
+## Live-Umsatz, Einkaufsvorschlag, Jugendschutz, Offline, USB-Backup
+- **Live-Umsatz:** `…/#live` auf dem Handy (nur lesen; mit Kassen-PIN geschützt, wenn eine gesetzt ist).
+- **Einkaufsvorschlag für morgen:** Artikel → Zutaten → „Einkaufsvorschlag für morgen“. Basis ist der Verbrauch des letzten Verkaufstags × Erwartung (weniger/gleich/mehr/viel mehr) + Puffer − Bestand.
+- **Ausverkauft/knapp:** Kachel zeigt „noch N“ (≤ 5) bzw. „leer?“, Bestand wird nach jedem Verkauf aktualisiert.
+- **Jugendschutz:** Altersfreigabe je Artikel (automatisch aus dem Rezept: Spirituosen 18, Wein/Sekt/Bier 16). Vor dem Bezahlen Abfrage „Alter geprüft?“ (abschaltbar).
+- **Offline:** Fällt der Server aus, werden Barverkäufe auf dem Gerät gespeichert und automatisch nachgesendet (doppelte Buchung ausgeschlossen). Karte offline gesperrt.
+- **USB-Backup:** Stick mit Namen `KASSE` (FAT32/exFAT) einstecken – wird automatisch gesichert (`KASSE-BACKUP/kasse-aktuell.json`).
+
 ## Happy Hour, Helfer, Wertmarken, Trinkgeld, Preistafel
 - **Happy Hour:** Einstellungen → Zeitfenster; Sonderpreis je Artikel. Preise wechseln automatisch (auch auf dem Server).
 - **Helfergetränk / Wertmarke:** im Bon „👤 Helfergetränk“ bzw. „🎟 Wertmarke“; Getränk wird gratis, Verbrauch zählt, Pfand bleibt. Wertmarke wahlweise „1 Marke = 1 Getränk“ oder fester Betrag.

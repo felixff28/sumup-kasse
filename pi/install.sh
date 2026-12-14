@@ -118,7 +118,20 @@ Persistent=true
 WantedBy=timers.target
 UNIT
 
+# USB-Stick mit Namen „KASSE“ (FAT32/exFAT) automatisch einbinden und beim Einstecken sofort sichern
+mkdir -p /mnt/kasse-usb
+KUID=$(id -u kasse); KGID=$(id -g kasse)
+FSTAB_LINE="LABEL=KASSE /mnt/kasse-usb auto noauto,nofail,x-systemd.automount,x-systemd.idle-timeout=60,x-systemd.device-timeout=3s,uid=$KUID,gid=$KGID,umask=007,flush 0 0"
+grep -v '/mnt/kasse-usb' /etc/fstab > /etc/fstab.kasse-tmp || true
+echo "$FSTAB_LINE" >> /etc/fstab.kasse-tmp
+cat /etc/fstab.kasse-tmp > /etc/fstab && rm -f /etc/fstab.kasse-tmp
+cat > /etc/udev/rules.d/99-kasse-usb.rules <<'RULE'
+ACTION=="add", SUBSYSTEM=="block", ENV{ID_FS_LABEL}=="KASSE", TAG+="systemd", ENV{SYSTEMD_WANTS}+="sumup-kasse-backup.service"
+RULE
+udevadm control --reload-rules 2>/dev/null || true
+
 systemctl daemon-reload
+systemctl restart remote-fs.target local-fs.target 2>/dev/null || true
 systemctl enable --now sumup-kasse.service sumup-kasse-backup.timer >/dev/null
 systemctl restart sumup-kasse.service
 

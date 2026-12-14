@@ -144,6 +144,7 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
   db.settings.happyHour ||= { enabled: false, from: '17:00', to: '19:00' };
   db.settings.voucher ||= { mode: 'drink', value: 300 };
   if (db.settings.tipPrompt === undefined) db.settings.tipPrompt = false;
+  if (db.settings.ageCheck === undefined) db.settings.ageCheck = true;
   // Bestehende Zutaten: Kategorie/Karton aus der Beispielliste ergänzen
   for (const g of db.ingredients) {
     if (g.category === undefined) {
@@ -222,6 +223,7 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
     if (input.color !== undefined) out.color = /^#[0-9a-f]{6}$/i.test(input.color) ? input.color : '#6b6b6b';
     if (input.active !== undefined) out.active = Boolean(input.active);
     if (input.kitchen !== undefined) out.kitchen = Boolean(input.kitchen);
+    if (input.age !== undefined) out.age = [0, 16, 18].includes(Number(input.age)) && input.age !== null && input.age !== '' ? Number(input.age) : null;
     if (input.hhPrice !== undefined) {
       const n = input.hhPrice === null || input.hhPrice === '' ? null : Math.round(Number(input.hhPrice));
       if (n !== null && (!Number.isFinite(n) || n < 0 || n > 10_000_000)) throw httpError(400, 'Ungültiger Happy-Hour-Preis');
@@ -624,6 +626,7 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
             value: Number.isFinite(v) && v > 0 && v <= 100_000 ? v : db.settings.voucher.value };
         }
         if (body.tipPrompt !== undefined) db.settings.tipPrompt = Boolean(body.tipPrompt);
+        if (body.ageCheck !== undefined) db.settings.ageCheck = Boolean(body.ageCheck);
         if (body.board) {
           const b = body.board, txt = (v, n) => String(v ?? '').trim().slice(0, n);
           const ids = new Set(db.products.map((p) => p.id));
@@ -690,6 +693,13 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
       if (method === 'GET' && id) return refresh(findOrder(id));
 
       if (method === 'POST' && !id) {
+        // Offline gespeicherter Verkauf: nur einmal anlegen, auch wenn er mehrfach nachgesendet wird
+        const offlineId = body.offlineId ? String(body.offlineId).slice(0, 60) : null;
+        if (offlineId) {
+          const dup = db.orders.find((o) => o.offlineId === offlineId);
+          if (dup) return dup;
+          if (body.method === 'card') throw httpError(400, 'Offline sind nur Barverkäufe möglich');
+        }
         const items = buildItems(body.items);
         const { total, vat } = orderTotals(items);
         const methodType = body.method === 'card' ? 'card' : 'cash';
@@ -704,6 +714,7 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
           id: uid('o'),
           number: ++db.seq,
           createdAt: new Date().toISOString(),
+          ...(offlineId ? { offlineId } : {}),
           items,
           total,
           vat,
@@ -713,6 +724,11 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
           ...(cashPart ? { cashPart, cardAmount: total - cashPart } : {}),
         };
         if (cashPart) { const cs = openSession(); if (cs) order.cashSessionId = cs.id; }
+        if (offlineId) {
+          // Zeitpunkt des Verkaufs übernehmen (max. 2 Tage zurück, nicht in der Zukunft)
+          const at = Date.parse(body.offlineAt);
+          if (Number.isFinite(at) && at <= Date.now() + 5 * 60000 && at >= Date.now() - 2 * 86400000) order.createdAt = new Date(Math.min(at, Date.now())).toISOString();
+        }
         // Küche: Bestellung erscheint auf dem Küchen-Tablet, sobald sie bezahlt ist
         if (items.some((i) => i.kitchen)) {
           order.kitchen = { status: 'new', done: [], note: String(body.kitchenNote || '').trim().slice(0, 200) };
@@ -1186,6 +1202,12 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
 
     if (res === 'usage' && method === 'GET') {
       const today = dayKey(new Date().toISOString(), tz);
+      // letzter Tag mit Verkäufen (Basis für den Einkaufsvorschlag)
+      if (query.last) {
+        let last = null;
+        for (const o of db.orders) if (o.status === 'paid') { const k = dayKey(o.paidAt || o.createdAt, tz); if (!last || k > last) last = k; }
+        return usageReport(last || today, last || today);
+      }
       return usageReport(query.from || today, query.to || query.from || today);
     }
 

@@ -5,7 +5,7 @@ Der Pi ist der Server: Er speichert alle Verkäufe, Kassenstände und Inventuren
 ## Was du brauchst
 - Raspberry Pi 4 oder 5 (ein Pi 3B+ reicht auch), Netzteil, microSD-Karte ab 16 GB
 - Am Stand: Powerbank oder Steckdose für den Pi
-- Optional: USB-Stick mit einem Ordner `KASSE-BACKUP` für zusätzliche Sicherungen
+- Optional: USB-Stick mit dem Namen **KASSE** (FAT32 oder exFAT) für zusätzliche Sicherungen
 
 ## 1. Raspberry Pi OS aufspielen
 1. Am PC den **Raspberry Pi Imager** starten, **Raspberry Pi OS Lite (64-bit)** wählen.
@@ -57,7 +57,7 @@ Der Pi hat keine eingebaute Uhr. Ohne Internet würde er nach jedem Neustart mit
 
 ## Sicherungen
 - Automatisch alle 15 Minuten nach `/var/lib/sumup-kasse/backups/` (nur bei Änderungen, die neuesten 300)
-- Zusätzlich auf einen USB-Stick, wenn darauf ein Ordner `KASSE-BACKUP` liegt
+- Zusätzlich auf einen USB-Stick mit dem Namen **KASSE** (am PC umbenennen, FAT32/exFAT): wird automatisch eingebunden, beim Einstecken sofort und danach alle 15 Minuten gesichert – Ordner `KASSE-BACKUP`, Datei `kasse-aktuell.json` ist immer der neueste Stand. Letzte USB-Sicherung: `cat /var/lib/sumup-kasse/usb-backup.txt`.
 - Sicherung vom Pi holen (am PC): `scp -r <benutzer>@kasse.local:/var/lib/sumup-kasse/backups .`
 - Sicherung zurückspielen:
   ```bash
