@@ -42,6 +42,7 @@ Zweite Android-App `KasseChef.apk` (eigenes Symbol, läuft neben der Kasse): nur
 
 ## Dunkelmodus, Becher-Bestand, Event-Archiv
 - **Dunkelmodus:** Einstellungen → Darstellung (Hell/Dunkel/Automatisch, je Gerät).
+- **Glasbruch:** Umsatz → Tag → Becher im Umlauf → „🍸 Glasbruch buchen“: *bei Gästen* (zählt nicht mehr als im Umlauf, Pfand bleibt beim Verein) oder *am Stand* (nur Bestand). Rückgängig möglich, erscheint in Event-Bericht, CSV und Abrechnung.
 - **Becher-Bestand:** Umsatz → Tag → Becher im Umlauf → „Becher-Bestand eintragen“. Zeigt Becher am Stand (Besitz − bei Gästen), warnt in der Kasse, „Becher gezählt“ erfasst Schwund, „Zugekauft“ erhöht den Bestand.
 - **Event-Archiv:** Umsatz → Event → Zeitraum wählen → „Als Event speichern“ (z. B. „Stadtfest 2026“). „Vergleichen mit …“ zeigt Kennzahlen, Renner und Ø-Umsatz je Stunde gegenüber einem anderen Event.
 

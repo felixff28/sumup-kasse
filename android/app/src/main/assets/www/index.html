@@ -1077,7 +1077,8 @@ async function openAbrechnung() {
       <tr class="sum"><td>Summe</td><td>${r.count}</td><td>${eur(r.cash)}</td><td>${eur(r.card)}</td><td>${eur(r.total)}</td></tr></table>
 
     <h2>3. Pfand</h2>
-    <table>${row('Pfand eingenommen', eur(r.depositIn))}${row('Pfand erstattet', '−' + eur(r.depositOut))}${row('Pfand gespendet', `${eur(r.depositDonated)} (${r.donatedCups} Becher)`)}${row('Pfand noch offen (Becher bei Gästen)', eur(r.depositIn - r.depositOut - r.depositDonated), 'sum')}</table>
+    <table>${row('Pfand eingenommen', eur(r.depositIn))}${row('Pfand erstattet', '−' + eur(r.depositOut))}${row('Pfand gespendet', `${eur(r.depositDonated)} (${r.donatedCups} Becher)`)}${r.depositKept ? row('Pfand einbehalten (Glasbruch bei Gästen)', `${eur(r.depositKept)} (${r.cupsBrokenGuest} Gläser)`) : ''}${row('Pfand noch offen (Becher bei Gästen)', eur(r.depositIn - r.depositOut - r.depositDonated - (r.depositKept || 0)), 'sum')}</table>
+    ${r.cupsBrokenGuest || r.cupsBrokenStand ? `<div class="note">Glasbruch im Zeitraum: ${r.cupsBrokenGuest} bei Gästen, ${r.cupsBrokenStand} am Stand.</div>` : ''}
 
     <h2>4. Ausgaben (Einkäufe)</h2>
     ${purchases.length ? `<table><tr><th>Datum</th><th>Einkauf</th><th>Betrag</th></tr>
@@ -1140,6 +1141,45 @@ async function loadCupStock() {
   const st = state.cups?.stock, b = $('#cupBanner');
   b.hidden = !st?.low;
   if (st?.low) b.textContent = st.atStand <= 0 ? `🥤 Keine Becher mehr am Stand! ${st.owned} im Besitz, alle bei Gästen – Becher einsammeln und spülen.` : `🥤 Nur noch ${st.atStand} Becher am Stand – Becher einsammeln und spülen.`;
+}
+// Glasbruch: bei Gästen (kommt nicht zurück, Pfand bleibt) oder am Stand (nur Bestand)
+function cupBreakHtml(c) {
+  const b = c.broken || { guest: 0, stand: 0, list: [] };
+  return `<div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line)">
+    <div class="row between" style="flex-wrap:wrap;gap:8px"><div><b>Glasbruch</b>
+      <div class="hint num">${b.guest || b.stand ? `${b.guest} bei Gästen${b.keptValue ? ` (Pfand einbehalten ${eur(b.keptValue)})` : ''} · ${b.stand} am Stand` : 'Noch nichts zerbrochen'}${c.day.brokenGuest || c.day.brokenStand ? ` · an diesem Tag ${c.day.brokenGuest + c.day.brokenStand}` : ''}</div></div>
+      <button class="btn sm" data-cup="break">🍸 Glasbruch buchen</button></div>
+    ${b.list.length ? `<div class="hint num" style="margin-top:6px">${b.list.slice(0, 4).map((x) => `${new Date(x.at).toLocaleString('de-DE', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}: ${x.qty}× ${x.where === 'guest' ? 'bei Gästen' : 'am Stand'}${x.note ? ` (${esc(x.note)})` : ''} <a href="#" data-unbreak="${esc(x.id)}" onclick="return false" style="color:var(--muted)">rückgängig</a>`).join('<br>')}</div>` : ''}
+  </div>`;
+}
+function openBreakSheet(done) {
+  const c = state.cups || {};
+  let where = 'guest', qty = 1, note = '', first = true;
+  const draw = () => {
+    if (!first) note = $('#brNote')?.value ?? note;
+    first = false;
+    openSheet(`<h3>🍸 Glasbruch buchen</h3>
+      <div class="seg" style="margin-top:0"><button data-w="guest" class="${where === 'guest' ? 'on' : ''}">Bei Gästen</button><button data-w="stand" class="${where === 'stand' ? 'on' : ''}">Am Stand</button></div>
+      <p class="hint">${where === 'guest' ? `Glas ist beim Gast zerbrochen und kommt nicht zurück. Es zählt nicht mehr als „im Umlauf“, das Pfand bleibt beim Verein. (Gerade ${c.inCirculation ?? 0} bei Gästen)` : 'Beim Spülen oder an der Theke zerbrochen. Nur der Becher-Bestand wird kleiner.'}</p>
+      <div class="fr-row" style="border-top:0"><b>Anzahl Gläser</b><span class="qty"><button data-q="-1">−</button><span class="num" style="min-width:34px;font-size:22px;text-align:center">${qty}</span><button data-q="1">+</button></span></div>
+      <label class="f"><span>Notiz (optional)</span><input class="input" id="brNote" maxlength="120" placeholder="z. B. Tablett runtergefallen" value="${esc(note)}"></label>
+      <div class="actions two"><button class="btn" data-x="cancel">Abbrechen</button><button class="btn primary" data-x="ok">Buchen</button></div>`);
+    $('#sheet').onclick = onClick;
+  };
+  const onClick = async (e) => {
+    const w = e.target.closest('[data-w]')?.dataset.w;
+    if (w) { where = w; return draw(); }
+    const q = Number(e.target.closest('[data-q]')?.dataset.q || 0);
+    if (q) { qty = Math.max(1, qty + q); return draw(); }
+    const x = e.target.closest('[data-x]')?.dataset.x;
+    if (x === 'cancel') return closeSheet();
+    if (x !== 'ok') return;
+    try {
+      state.cups = await api.call('POST', 'api/cups/break', { qty, where, note: $('#brNote').value });
+      closeSheet(); toast(`${qty} ${qty === 1 ? 'Glas' : 'Gläser'} als Bruch gebucht`); loadCupStock(); done?.();
+    } catch (err) { toast(err.message, true); }
+  };
+  draw();
 }
 function cupStockHtml(c) {
   const st = c.stock;
@@ -2481,12 +2521,15 @@ function eventHtml(r) {
     <div class="panel"><div class="brk num">
       <div><span>Becher ausgegeben</span><span>${r.cupsIssued}</span></div>
       <div><span>Becher zurück</span><span>${r.cupsReturned}</span></div>
-      <div class="tot"><span>Im Zeitraum nicht zurückgekommen</span><span>${r.cupsOpen}</span></div>
+      ${r.cupsBrokenGuest ? `<div><span>Bei Gästen zerbrochen</span><span>${r.cupsBrokenGuest}</span></div>` : ''}
+      <div class="tot"><span>Im Zeitraum nicht zurückgekommen</span><span>${r.cupsOpen - (r.cupsBrokenGuest || 0)}</span></div>
+      ${r.cupsBrokenStand ? `<div><span>Am Stand zerbrochen</span><span>${r.cupsBrokenStand}</span></div>` : ''}
       <div><span>Pfand eingenommen</span><span>${eur(r.depositIn)}</span></div>
       <div><span>Pfand erstattet</span><span>${eur(r.depositOut)}</span></div>
       <div><span>Pfand gespendet (${r.donatedCups} Becher)</span><span>${eur(r.depositDonated)}</span></div>
-      <div class="tot"><span>Pfand noch offen</span><span>${eur(r.depositIn - r.depositOut - r.depositDonated)}</span></div>
-    </div><p class="hint" style="margin-bottom:0">Das offene Pfand ist im Umsatz enthalten, gehört aber den Gästen, solange die Becher draußen sind. Gespendetes Pfand bleibt beim Verein.</p></div>
+      ${r.depositKept ? `<div><span>Pfand einbehalten (Glasbruch)</span><span>${eur(r.depositKept)}</span></div>` : ''}
+      <div class="tot"><span>Pfand noch offen</span><span>${eur(r.depositIn - r.depositOut - r.depositDonated - (r.depositKept || 0))}</span></div>
+    </div><p class="hint" style="margin-bottom:0">Das offene Pfand ist im Umsatz enthalten, gehört aber den Gästen, solange die Becher draußen sind. Gespendetes Pfand und Pfand zerbrochener Gläser bleibt beim Verein.</p></div>
 
     <h2 class="sec">Artikel</h2>
     <div class="panel"><table class="htable num" style="margin-top:0">
@@ -2530,7 +2573,7 @@ function eventPrintHtml(r) {
     ${r.days.map((d) => line(dayLabel(d.date) + ` (${d.count})`, eur(d.total))).join('')}<hr>
     ${r.helperQty ? line('Helfergetränke', `${r.helperQty} (${eur(r.helperValue)})`) : ''}${r.voucherQty ? line('Wertmarken', `${r.voucherQty} (${eur(r.voucherValue)})`) : ''}${r.tips ? line('Trinkgeld', eur(r.tips)) : ''}${r.happyQty ? line('Happy Hour', `${r.happyQty} / -${eur(r.happyDiscount)}`) : ''}
     ${r.profit?.items.length ? `${line('Wareneinsatz', eur(r.profit.cost))}${line('Rohgewinn', `${eur(r.profit.profit)}${r.profit.margin != null ? ` (${r.profit.margin} %)` : ''}`)}${line('Einkäufe', eur(r.purchasesTotal))}` : ''}
-    ${line('Becher aus / zurück', `${r.cupsIssued} / ${r.cupsReturned}`)}${line('Pfand gespendet', eur(r.depositDonated))}${line('Pfand noch offen', eur(r.depositIn - r.depositOut - r.depositDonated))}<hr>
+    ${line('Becher aus / zurück', `${r.cupsIssued} / ${r.cupsReturned}`)}${line('Pfand gespendet', eur(r.depositDonated))}${r.cupsBrokenGuest || r.cupsBrokenStand ? line('Glasbruch Gäste / Stand', `${r.cupsBrokenGuest} / ${r.cupsBrokenStand}`) : ''}${line('Pfand noch offen', eur(r.depositIn - r.depositOut - r.depositDonated - (r.depositKept || 0)))}<hr>
     ${r.top.map((t) => line(`${t.qty} × ${esc(t.name)}`, eur(t.gross))).join('')}
     ${r.closings.length ? `<hr>${r.closings.map((c) => line(`Abschluss ${c.number}`, fmtDiff(c.difference))).join('')}` : ''}
     <hr><div class="c">erstellt ${new Date().toLocaleString('de-DE')}</div></div>`;
@@ -2544,7 +2587,7 @@ $('#evCsv').onclick = () => {
     ...r.days.map((d) => [d.date, d.count, m(d.cash), m(d.card), m(d.total), d.cupsIssued, d.cupsReturned]),
     ['Gesamt', r.count, m(r.cash), m(r.card), m(r.total), r.cupsIssued, r.cupsReturned], [],
     ['Artikel', 'Menge', 'Umsatz'], ...r.top.map((t) => [t.name, t.qty, m(t.gross)]), [],
-    ['Pfand eingenommen', m(r.depositIn)], ['Pfand erstattet', m(r.depositOut)], ['Pfand gespendet', m(r.depositDonated), `${r.donatedCups} Becher`], ['Pfand noch offen', m(r.depositIn - r.depositOut - r.depositDonated)],
+    ['Pfand eingenommen', m(r.depositIn)], ['Pfand erstattet', m(r.depositOut)], ['Pfand gespendet', m(r.depositDonated), `${r.donatedCups} Becher`], ['Glasbruch bei Gästen', r.cupsBrokenGuest, m(r.depositKept)], ['Glasbruch am Stand', r.cupsBrokenStand], ['Pfand noch offen', m(r.depositIn - r.depositOut - r.depositDonated - (r.depositKept || 0))],
     [], ['Warenumsatz', '', m(r.profit.revenue)], ['Wareneinsatz', '', m(r.profit.cost)], ['Rohgewinn', '', m(r.profit.profit)], ['Einkäufe im Zeitraum', '', m(r.purchasesTotal)], ['Bruch & Verluste', '', m(r.lossesValue)],
     [], ['Gewinn je Artikel', 'Stück', 'Umsatz', 'Einsatz', 'Gewinn'], ...r.profit.items.map((p) => [p.name, p.qty, m(p.revenue), m(p.cost), m(p.profit)]),
     [], ['Helfergetränke', r.helperQty, m(r.helperValue)], ['Wertmarken', r.voucherQty, m(r.voucherValue)], ['Trinkgeld', '', m(r.tips)], ['Happy-Hour-Getränke', r.happyQty, m(r.happyDiscount)],
@@ -2584,9 +2627,20 @@ function renderCups(c, date) {
         <span class="hint num">Am ${new Date(date + 'T12:00').toLocaleDateString('de-DE')}: ${c.day.issued} ausgegeben · ${c.day.returned} zurück${c.day.donated ? ` (${c.day.donated} gespendet)` : ''}</span>
         <button class="btn sm" id="cupsReset">Neu zählen ab jetzt</button>
       </div>
+      ${cupBreakHtml(c)}
       ${cupStockHtml(c)}
     </div>`;
-  box.onclick = (e) => { const k = e.target.closest('[data-cup]')?.dataset.cup; if (k) { state.cups = c; openCupSheet(k, loadHistory); } };
+  box.onclick = async (e) => {
+    const k = e.target.closest('[data-cup]')?.dataset.cup;
+    if (k === 'break') { state.cups = c; return openBreakSheet(loadHistory); }
+    if (k) { state.cups = c; return openCupSheet(k, loadHistory); }
+    const u = e.target.closest('[data-unbreak]')?.dataset.unbreak;
+    if (u) {
+      if (!(await askConfirm('Diesen Glasbruch-Eintrag rückgängig machen?', 'Rückgängig'))) return;
+      closeSheet();
+      try { await api.call('DELETE', `api/cups/break/${u}`); toast('Rückgängig gemacht'); loadHistory(); } catch (err) { toast(err.message, true); }
+    }
+  };
   $('#cupsReset').onclick = async () => {
     if (!(await askConfirm('Zählung der Becher im Umlauf ab jetzt neu beginnen? Zum Beispiel vor einem neuen Event. Verkäufe und Umsätze bleiben erhalten.', 'Neu beginnen'))) return;
     closeSheet();
@@ -2812,9 +2866,9 @@ async function openPlan() {
       <div class="actions two"><button class="btn" data-x="print" ${buy.length ? '' : 'disabled'}>Drucken</button><button class="btn primary" data-x="buy" ${buy.length ? '' : 'disabled'}>Als Nachkauf übernehmen</button></div>
       <div class="actions"><button class="btn" data-x="close">Schließen</button></div>`);
     $('#planBuf').onchange = (e) => { buf = Math.max(0, Math.min(200, Number(e.target.value) || 0)); lsSet('pos-plan-buf', String(buf)); draw(); };
+    $('#sheet').onclick = onClick;
   };
-  draw();
-  $('#sheet').onclick = (e) => {
+  const onClick = (e) => {
     const f = e.target.closest('[data-f]');
     if (f) { factor = Number(f.dataset.f); lsSet('pos-plan-factor', String(factor)); return draw(); }
     const x = e.target.closest('[data-x]')?.dataset.x;
@@ -2829,6 +2883,7 @@ async function openPlan() {
       printNow();
     }
   };
+  draw();
 }
 $('#planStart').onclick = () => openPlan();
 async function suggestedPurchase() {

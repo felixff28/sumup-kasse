@@ -141,6 +141,7 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
   db.losses ||= [];
   db.events ||= [];
   db.cupCounts ||= [];
+  db.cupBreaks ||= [];
   db.invDraft ||= null;
   db.settings.areas ||= ['Lager'];
   // Inventur nur im Lager: unveränderte alte Voreinstellung „Bar, Lager“ einmalig umstellen
@@ -439,7 +440,21 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
         else { t.returned += i.qty; t.donated += i.qty; t.donatedValue += (i.donation || 0) * i.qty; t.value -= (i.donation || 0) * i.qty; }
       }
     }
-    const types = Object.values(byType).map((t) => ({ ...t, inCirculation: t.issued - t.returned }));
+    // Glasbruch: bei Gästen zerbrochen → kommt nicht zurück, Pfand bleibt beim Verein; am Stand → nur Bestand
+    const broken = { guest: 0, stand: 0, kept: 0, dayGuest: 0, dayStand: 0 };
+    for (const b of db.cupBreaks) {
+      if (date && dayKey(b.at, tz) === date) broken[b.where === 'guest' ? 'dayGuest' : 'dayStand'] += b.qty;
+      if (since && b.at < since) continue;
+      if (b.where === 'stand') { broken.stand += b.qty; continue; }
+      broken.guest += b.qty;
+      const d = depositType(b.depositId);
+      const t = (byType[b.depositId] ||= { id: b.depositId, name: d?.name || 'Pfand', issued: 0, returned: 0, donated: 0, donatedValue: 0, value: 0 });
+      t.broken = (t.broken || 0) + b.qty;
+      t.value -= (b.amount || 0) * b.qty;
+      broken.kept += (b.amount || 0) * b.qty;
+    }
+    day.brokenGuest = broken.dayGuest; day.brokenStand = broken.dayStand;
+    const types = Object.values(byType).map((t) => ({ ...t, broken: t.broken || 0, inCirculation: t.issued - t.returned - (t.broken || 0) }));
     const sumOf = (k) => types.reduce((s, t) => s + t[k], 0);
     // Becher-Bestand: Becher im Besitz − Becher bei Gästen = Becher am Stand
     const cs = db.settings.cupStock;
@@ -452,6 +467,7 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
     } : null;
     return {
       stock,
+      broken: { guest: broken.guest, stand: broken.stand, keptValue: broken.kept, list: db.cupBreaks.slice(-8).reverse() },
       since,
       issued: sumOf('issued'),
       returned: sumOf('returned'),
@@ -624,6 +640,9 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
       purchasesTotal: db.purchases.filter((x) => !x.undoneAt && inRange(x.at)).reduce((t, x) => t + (x.total || 0), 0),
       purchasesMissing: db.purchases.filter((x) => !x.undoneAt && inRange(x.at) && x.total == null).length,
       lossesValue: db.losses.filter((x) => inRange(x.at)).reduce((t, x) => t + (x.value || 0), 0),
+      cupsBrokenGuest: db.cupBreaks.filter((x) => x.where === 'guest' && inRange(x.at)).reduce((t, x) => t + x.qty, 0),
+      cupsBrokenStand: db.cupBreaks.filter((x) => x.where === 'stand' && inRange(x.at)).reduce((t, x) => t + x.qty, 0),
+      depositKept: db.cupBreaks.filter((x) => x.where === 'guest' && inRange(x.at)).reduce((t, x) => t + (x.amount || 0) * x.qty, 0),
     };
   }
 
@@ -1293,6 +1312,29 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
         if (body.add !== undefined) { if (cur.owned == null) throw httpError(400, 'Bitte zuerst den Becher-Bestand eintragen'); cur.owned += int(body.add); }
         if (body.warnAt !== undefined) cur.warnAt = int(body.warnAt, 100_000);
         db.settings.cupStock = cur;
+        await save();
+        return cupStats(dayKey(new Date().toISOString(), tz));
+      }
+      if (method === 'POST' && id === 'break') {
+        const qty = Math.round(Number(body.qty));
+        if (!Number.isFinite(qty) || qty < 1 || qty > 10_000) throw httpError(400, 'Ungültige Anzahl');
+        const where = body.where === 'stand' ? 'stand' : 'guest';
+        const dt = depositType(body.depositId) || (db.settings.depositTypes || [])[0];
+        if (where === 'guest') {
+          const cur = cupStats(null);
+          const out = (cur.types.find((t) => t.id === dt?.id) || cur).inCirculation;
+          if (qty > out) throw httpError(400, `Nur ${Math.max(0, out)} Becher sind bei Gästen`);
+        }
+        db.cupBreaks.push({ id: uid('brk'), at: new Date().toISOString(), qty, where, depositId: dt?.id || null, amount: dt?.amount || 0, note: String(body.note || '').slice(0, 120) });
+        if (db.settings.cupStock?.owned != null) db.settings.cupStock.owned = Math.max(0, db.settings.cupStock.owned - qty);
+        await save();
+        return cupStats(dayKey(new Date().toISOString(), tz));
+      }
+      if (method === 'DELETE' && id === 'break' && action) {
+        const b = db.cupBreaks.find((x) => x.id === action);
+        if (!b) throw httpError(404, 'Eintrag nicht gefunden');
+        db.cupBreaks = db.cupBreaks.filter((x) => x !== b);
+        if (db.settings.cupStock?.owned != null) db.settings.cupStock.owned += b.qty;
         await save();
         return cupStats(dayKey(new Date().toISOString(), tz));
       }
