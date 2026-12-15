@@ -316,6 +316,18 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
       sold[l.productId] = (sold[l.productId] || 0) - l.qty;
       if (sold[l.productId] < 0) throw httpError(400, `Mehr Gratis-Getränke als „${l.name.replace(/^.*\(|\)$/g, '')}“ auf dem Bon`);
     }
+    // Helfergetränke ohne Pfand: Pfand-Zeile des Getränks entsprechend kürzen (Becher zählt nicht als „im Umlauf“)
+    for (const h of lines) {
+      if (h.kind !== 'helper' || !h.productId) continue;
+      let left = h.qty;
+      for (const d of lines) {
+        if (!left || d.kind !== 'deposit' || d.productId !== h.productId || d.qty <= 0) continue;
+        const n = Math.min(left, d.qty);
+        d.qty -= n; left -= n;
+        h.depositWaived = (h.depositWaived || 0) + n * d.price;
+      }
+    }
+    for (let i = lines.length - 1; i >= 0; i--) if (lines[i].kind === 'deposit' && lines[i].qty <= 0) lines.splice(i, 1);
     const goods = lines.filter((l) => !l.kind || l.kind === 'helper' || l.kind === 'voucher').reduce((s, l) => s + l.price * l.qty, 0);
     if (goods < 0) throw httpError(400, 'Wertmarken sind mehr wert als die Getränke');
     return lines;

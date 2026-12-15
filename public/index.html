@@ -678,7 +678,7 @@ body.dark .pi-ok{background:#173a33;color:#7fd6c4}
           <label class="f" style="margin-top:0"><span>Wertmarke</span><select class="input" id="vMode"><option value="off">Keine Wertmarken (Knopf ausblenden)</option><option value="drink">1 Marke = 1 Getränk (egal welches)</option><option value="value">Marke mit festem Betrag</option></select></label>
           <label class="f" id="vValWrap"><span>Wert einer Marke</span><input class="input num" id="vValue" inputmode="decimal" placeholder="3,00"></label>
           <label class="row" style="margin:12px 0 0"><input type="checkbox" id="tipPrompt" style="width:20px;height:20px"> Vor Kartenzahlung nach Trinkgeld fragen</label>
-          <p class="hint" style="margin-bottom:0">Helfergetränke und Wertmarken bucht ihr im Bon über „👤 Helfergetränk“ bzw. „🎟 Wertmarke“ (bei „Keine Wertmarken“ ist der Knopf ausgeblendet). Sie zählen beim Zutatenverbrauch mit, aber nicht als Umsatz; Pfand wird normal berechnet. Bei Barzahlung gibt es „Stimmt so“ (Rest als Trinkgeld) und „Rest mit Karte“.</p>
+          <p class="hint" style="margin-bottom:0">Helfergetränke und Wertmarken bucht ihr im Bon über „👤 Helfergetränk“ bzw. „🎟 Wertmarke“ (bei „Keine Wertmarken“ ist der Knopf ausgeblendet). Sie zählen beim Zutatenverbrauch mit, aber nicht als Umsatz. Helfergetränke sind ohne Pfand, bei Wertmarken wird Pfand normal berechnet. Bei Barzahlung gibt es „Stimmt so“ (Rest als Trinkgeld) und „Rest mit Karte“.</p>
         </div>
 
         <h2 class="sec">Jugendschutz</h2>
@@ -1480,7 +1480,7 @@ function syncCart() {
     const pid = l.helper || l.voucherFor;
     if (!pid) continue;
     const p = state.products.find((x) => x.id === pid);
-    if (p) l.price = -curPrice(p);
+    if (p) l.price = -curPrice(p) - (l.helper ? depOf(p.id)?.amount || 0 : 0); // Helfer: Getränk + Pfand gratis
     l.qty = Math.min(l.qty, Math.max(0, have[pid] || 0));
     have[pid] = (have[pid] || 0) - l.qty;
   }
@@ -1497,7 +1497,7 @@ function renderCart() {
     const d = l.productId ? depOf(l.productId) : null;
     return `
     <li class="line ${l.depositReturn || l.depositDonate ? 'ret' : ''} ${l.helper || l.voucherFor || l.voucher ? 'free' : ''}" data-key="${esc(l.key)}">
-      <div><div class="nm">${esc(l.name)}</div><div class="sub num">${l.helper ? 'gratis für Helfer' : l.voucherFor ? 'mit Wertmarke bezahlt' : l.voucher ? `${eur(-l.price)} je Marke` : l.depositDonate ? `Becher zurück · ${eur(l.donation * l.qty)} gespendet` : l.depositReturn ? `${eur(-l.price)} je Stück` : `${eur(l.price)}${d ? ` + ${eur(d.amount)} Pfand` : ''}${noVat() ? '' : ` · ${l.vat} % MwSt`}`}</div></div>
+      <div><div class="nm">${esc(l.name)}</div><div class="sub num">${l.helper ? (depOf(l.helper) ? 'gratis für Helfer, ohne Pfand' : 'gratis für Helfer') : l.voucherFor ? 'mit Wertmarke bezahlt' : l.voucher ? `${eur(-l.price)} je Marke` : l.depositDonate ? `Becher zurück · ${eur(l.donation * l.qty)} gespendet` : l.depositReturn ? `${eur(-l.price)} je Stück` : `${eur(l.price)}${d ? ` + ${eur(d.amount)} Pfand` : ''}${noVat() ? '' : ` · ${l.vat} % MwSt`}`}</div></div>
       <div class="amt num">${eur(lineUnit(l) * l.qty)}</div>
       <div>${l.depositReturn ? `<button class="ghost don-t" data-don="${esc(l.key)}">♥ ${l.qty > 1 ? '1 Becher ' : ''}spenden</button>`
         : l.depositDonate ? `<button class="ghost don-t" data-don="${esc(l.key)}">↩ ${l.qty > 1 ? '1 Becher ' : ''}doch auszahlen</button>` : ''}</div>
@@ -1634,7 +1634,7 @@ function openFreeSheet(kind) {
   const prods = state.cart.filter((l) => l.productId);
   const freeOf = (pid) => state.cart.filter((l) => (l.helper || l.voucherFor) === pid).reduce((s, l) => s + l.qty, 0);
   const mine = (pid) => state.cart.find((l) => l.key === freeKey(kind, pid))?.qty || 0;
-  openSheet(`<h3>${title}</h3><p class="hint">${kind === 'helper' ? 'Tippe auf +, um ein Getränk aus dem Bon für Helfer gratis zu machen.' : 'Tippe auf +, um ein Getränk mit einer Wertmarke zu bezahlen.'} Pfand wird normal berechnet.</p>
+  openSheet(`<h3>${title}</h3><p class="hint">${kind === 'helper' ? 'Tippe auf +, um ein Getränk aus dem Bon für Helfer gratis zu machen.' : 'Tippe auf +, um ein Getränk mit einer Wertmarke zu bezahlen.'} ${kind === 'helper' ? 'Helfergetränke sind ohne Pfand – Helfer bringen das Glas einfach zurück (ohne Pfand-Auszahlung).' : 'Pfand wird normal berechnet.'}</p>
     ${prods.map((l) => `<div class="fr-row"><span><b>${esc(l.name)}</b><div class="hint num">${l.qty} im Bon · ${eur(l.price)}</div></span>
       <span class="qty"><button data-p="${esc(l.productId)}" data-m="-1">−</button><span class="num" style="min-width:28px;font-size:20px;text-align:center">${mine(l.productId)}</span><button data-p="${esc(l.productId)}" data-m="1">+</button></span></div>`).join('')}
     <div class="actions"><button class="btn primary" data-x="ok">Fertig</button></div>`);
@@ -1649,7 +1649,7 @@ function openFreeSheet(kind) {
       if (m > 0 && freeOf(pid) >= have) return toast('Alle Getränke dieser Sorte sind schon gratis', true);
       if (line) line.qty += m;
       else if (m > 0) state.cart.push({ key, [kind === 'helper' ? 'helper' : 'voucherFor']: pid, productId: null,
-        name: `${kind === 'helper' ? 'Helfergetränk' : 'Wertmarke'} (${p.name})`, price: -curPrice(p), vat: p.vat, qty: 1 });
+        name: `${kind === 'helper' ? 'Helfergetränk' : 'Wertmarke'} (${p.name})`, price: -curPrice(p) - (kind === 'helper' ? depOf(p.id)?.amount || 0 : 0), vat: p.vat, qty: 1 });
       renderCart(); return openFreeSheet(kind);
     }
     if (e.target.closest('[data-x=ok]')) closeSheet();

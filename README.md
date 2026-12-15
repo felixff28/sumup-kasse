@@ -59,7 +59,7 @@ Zweite Android-App `KasseChef.apk` (eigenes Symbol, läuft neben der Kasse): nur
 
 ## Happy Hour, Helfer, Wertmarken, Trinkgeld, Preistafel
 - **Happy Hour:** Einstellungen → Zeitfenster; Sonderpreis je Artikel. Preise wechseln automatisch (auch auf dem Server).
-- **Helfergetränk / Wertmarke:** im Bon „👤 Helfergetränk“ bzw. „🎟 Wertmarke“; Getränk wird gratis, Verbrauch zählt, Pfand bleibt. Wertmarke wahlweise „1 Marke = 1 Getränk“ oder fester Betrag.
+- **Helfergetränk / Wertmarke:** im Bon „👤 Helfergetränk“ bzw. „🎟 Wertmarke“; Getränk wird gratis, Verbrauch zählt; Helfergetränke ohne Pfand, bei Wertmarken normales Pfand. Wertmarke wahlweise „1 Marke = 1 Getränk“ oder fester Betrag.
 - **Trinkgeld:** bar „Stimmt so“, Karte optional mit Abfrage vor der Zahlung. **Geteilte Zahlung:** im Bar-Fenster Teilbetrag eingeben → „Rest mit Karte“.
 - **Preistafel:** `…/#preise` auf Tablet/TV; Happy-Hour-Preise, leere Cocktails durchgestrichen.
   Einstellungen → „Preistafel bearbeiten“: Überschrift, Untertitel, Fußzeile, Artikelauswahl/-reihenfolge, Beschreibung je Artikel.
