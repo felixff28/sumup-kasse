@@ -15,6 +15,27 @@
   --font: ui-sans-serif, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
+/* Dunkelmodus */
+body.dark{--bg:#171512;--surface:#221f1b;--surface-2:#2d2924;--ink:#efe9df;--muted:#a59d90;--line:#3a352e;--accent:#2fa38f;--accent-ink:#fff;--cash:#2e7d50;--card:#3d3933;--danger:#e0675a;--warn:#d9a24a;
+  --shadow:0 1px 0 rgba(0,0,0,.3),0 6px 20px -8px rgba(0,0,0,.6);color-scheme:dark}
+body.dark .input,body.dark .ic-row .qty input,body.dark .buy-row .qty input,body.dark .knote{background:var(--surface-2)}
+body.dark .badge.live,body.dark .st.paid,body.dark .diff.ok{background:#173a33;color:#7fd6c4}
+body.dark .badge.demo,body.dark .st.pending,body.dark .diff.plus,body.dark .banner,body.dark .k-note{background:#3b2f17;color:#f0c97a}
+body.dark .badge.off,body.dark .st.failed,body.dark .st.cancelled,body.dark .diff.minus,body.dark .btn.danger{background:#3e1f1b;color:#f19a8f}
+body.dark .ic.counted{background:#16302a;border-color:#2c6b5d}
+body.dark .tile .left{background:#3b2f17;color:#f0c97a}
+body.dark .warn{color:#f0c97a}
+body.dark #kitchen{background:#121110}
+body.dark .receipt{background:#fbf8f2;color:#1c1a17}
+body.dark .overlay{background:rgba(0,0,0,.6)}
+.theme-seg{max-width:360px;grid-template-columns:repeat(3,1fr)}
+.cmp td.up{color:var(--accent);font-weight:700}.cmp td.down{color:var(--danger);font-weight:700}
+.cmp-bars{display:flex;align-items:flex-end;gap:6px;height:120px;margin-top:10px;padding-bottom:18px}
+.cmp-bars .h{flex:1;display:flex;align-items:flex-end;gap:2px;position:relative;height:100%}
+.cmp-bars .h i{flex:1;border-radius:3px 3px 0 0;min-height:1px}
+.cmp-bars .h i.a{background:var(--accent)}.cmp-bars .h i.b{background:var(--muted);opacity:.55}
+.cmp-bars .h span{position:absolute;bottom:-18px;left:0;right:0;text-align:center;font-size:10px;color:var(--muted)}
+.lg{display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 4px 0 10px;vertical-align:middle}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:var(--font);-webkit-tap-highlight-color:transparent}
 button,input,select,textarea{font:inherit;color:inherit}
@@ -421,6 +442,7 @@ textarea.input{height:auto;padding:10px 12px;min-height:70px;resize:vertical}
 
   <main>
     <div id="offBanner" class="banner" hidden></div>
+    <div id="cupBanner" class="banner" hidden></div>
     <div id="lowBanner" class="banner" hidden style="background:#f6dcd8;color:#8a2a20;cursor:pointer"></div>
     <div id="demoBanner" class="banner" hidden>Demo-Modus: Kartenzahlungen werden nur simuliert.</div>
 
@@ -468,7 +490,15 @@ textarea.input{height:auto;padding:10px 12px;min-height:70px;resize:vertical}
             <label class="f" style="margin:0;flex:1;min-width:140px"><span>Von</span><input type="date" class="input" id="evFrom"></label>
             <label class="f" style="margin:0;flex:1;min-width:140px"><span>Bis</span><input type="date" class="input" id="evTo"></label>
           </div>
-          <div class="row" style="margin-top:10px;flex-wrap:wrap"><button class="btn sm" id="evCsv">CSV-Export</button><button class="btn sm" id="evPrint">Drucken</button></div>
+          <div class="row" style="margin-top:10px;flex-wrap:wrap">
+            <select class="input" id="evSaved" style="flex:1;min-width:170px;height:40px"><option value="">Gespeicherte Events …</option></select>
+            <button class="btn sm" id="evSave">Als Event speichern</button>
+          </div>
+          <div class="row" style="margin-top:8px;flex-wrap:wrap">
+            <select class="input" id="evCmp" style="flex:1;min-width:170px;height:40px"><option value="">Vergleichen mit …</option></select>
+            <button class="btn sm" id="evCsv">CSV-Export</button><button class="btn sm" id="evPrint">Drucken</button>
+          </div>
+          <div id="evCompare"></div>
           <div id="evBody"></div>
         </div>
         <div id="dayView">
@@ -586,6 +616,12 @@ textarea.input{height:auto;padding:10px 12px;min-height:70px;resize:vertical}
             <button class="btn sm primary" id="pairBtn">Koppeln</button>
           </div>
         </div>
+        </div>
+
+        <h2 class="sec">Darstellung</h2>
+        <div class="panel">
+          <div class="seg theme-seg" id="themeSeg" style="margin:0"><button data-t="light">Hell</button><button data-t="dark">Dunkel</button><button data-t="auto">Automatisch</button></div>
+          <p class="hint" style="margin-bottom:0">Gilt für dieses Gerät. „Automatisch“ folgt der Einstellung des Handys bzw. Tablets.</p>
         </div>
 
         <h2 class="sec">Happy Hour</h2>
@@ -868,6 +904,67 @@ async function initApi() {
   } catch {}
   api = localApi();
   if (isApp) { const x = appInfo(); if (x.serverUrl) state.localFallback = x.serverUrl; }
+}
+
+// ---------------- Darstellung (hell/dunkel) ----------------
+const darkMq = window.matchMedia ? matchMedia('(prefers-color-scheme: dark)') : null;
+function applyTheme() {
+  const t = lsGet('pos-theme') || 'light';
+  const dark = t === 'dark' || (t === 'auto' && darkMq?.matches);
+  document.body.classList.toggle('dark', Boolean(dark));
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content', dark ? '#171512' : '#f3efe8');
+  $$('#themeSeg button').forEach((b) => b.classList.toggle('on', b.dataset.t === t));
+}
+darkMq?.addEventListener?.('change', applyTheme);
+applyTheme();
+$('#themeSeg').onclick = (e) => { const t = e.target.closest('[data-t]')?.dataset.t; if (t) { lsSet('pos-theme', t); applyTheme(); } };
+
+// ---------------- Becher-Bestand ----------------
+async function loadCupStock() {
+  try { state.cups = await api.call('GET', 'api/cups'); } catch { return; }
+  const st = state.cups?.stock, b = $('#cupBanner');
+  b.hidden = !st?.low;
+  if (st?.low) b.textContent = st.atStand <= 0 ? `🥤 Keine Becher mehr am Stand! ${st.owned} im Besitz, alle bei Gästen – Becher einsammeln und spülen.` : `🥤 Nur noch ${st.atStand} Becher am Stand – Becher einsammeln und spülen.`;
+}
+function cupStockHtml(c) {
+  const st = c.stock;
+  if (!st) return `<div class="row between" style="margin-top:12px;flex-wrap:wrap"><span class="hint">Wie viele Becher besitzt ihr? Dann warnt die Kasse, bevor sie ausgehen.</span><button class="btn sm" data-cup="setup">Becher-Bestand eintragen</button></div>`;
+  const pct = st.owned ? Math.max(0, Math.min(100, Math.round(st.atStand / st.owned * 100))) : 0;
+  return `<div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line)">
+    <div class="row between"><b>Becher am Stand</b><b class="num" style="font-size:22px;color:${st.low ? 'var(--danger)' : 'var(--ink)'}">${st.atStand} <span class="hint" style="font-size:13px">von ${st.owned}</span></b></div>
+    <div class="cups-bar" style="margin-top:6px"><span style="width:${pct}%;${st.low ? 'background:var(--danger)' : ''}"></span></div>
+    <div class="hint num" style="margin-top:6px">Warnung ab ${st.warnAt} Bechern${st.lost ? ` · Schwund bisher: <b>${st.lost}</b> Becher` : ''}</div>
+    ${st.counts.length ? `<div class="hint num" style="margin-top:4px">Zuletzt gezählt: ${new Date(st.counts[0].at).toLocaleString('de-DE', { weekday: 'short', hour: '2-digit', minute: '2-digit' })} – ${st.counts[0].counted} gezählt, erwartet ${st.counts[0].expected}${st.counts[0].lost ? ` (${st.counts[0].lost > 0 ? '−' : '+'}${Math.abs(st.counts[0].lost)})` : ''}</div>` : ''}
+    <div class="acts" style="margin-top:10px"><button class="btn sm primary" data-cup="count">Becher am Stand gezählt …</button><button class="btn sm" data-cup="add">Becher zugekauft …</button><button class="btn sm" data-cup="setup">Einstellen</button></div></div>`;
+}
+function openCupSheet(kind, done) {
+  const st = state.cups?.stock;
+  const html = kind === 'setup'
+    ? `<h3>Becher-Bestand</h3><p class="hint">Alle Becher, die dem Verein gehören – egal ob am Stand oder gerade bei Gästen.</p>
+       <label class="f"><span>Becher im Besitz</span><input class="input num" id="cpOwned" inputmode="numeric" value="${st?.owned ?? ''}" placeholder="z. B. 500"></label>
+       <label class="f"><span>Warnen ab (Becher am Stand)</span><input class="input num" id="cpWarn" inputmode="numeric" value="${st?.warnAt ?? 30}"></label>`
+    : kind === 'count'
+      ? `<h3>Becher am Stand gezählt</h3><p class="hint">Laut Kasse sollten <b>${st.atStand}</b> Becher am Stand sein (${st.owned} im Besitz, ${st.owned - st.atStand} bei Gästen). Weniger gezählt = Schwund (Bruch oder mitgenommen).</p>
+         <label class="f"><span>Gezählt (sauber + schmutzig, alles am Stand)</span><input class="input num" id="cpCount" inputmode="numeric" placeholder="${st.atStand}"></label><p class="hint" id="cpDiff"></p>`
+      : `<h3>Becher zugekauft</h3><label class="f"><span>Anzahl neue Becher</span><input class="input num" id="cpAdd" inputmode="numeric" placeholder="z. B. 100"></label>`;
+  openSheet(`${html}<div class="actions two"><button class="btn" data-x="cancel">Abbrechen</button><button class="btn primary" data-x="ok">Speichern</button></div>`);
+  setTimeout(() => $('#sheet input')?.focus(), 60);
+  $('#sheet').oninput = () => {
+    if (kind !== 'count') return;
+    const n = Number($('#cpCount').value);
+    $('#cpDiff').textContent = $('#cpCount').value === '' ? '' : n === st.atStand ? 'Passt genau.' : n < st.atStand ? `Schwund: ${st.atStand - n} Becher` : `${n - st.atStand} Becher mehr als erwartet – Bestand wird erhöht.`;
+  };
+  $('#sheet').onclick = async (e) => {
+    const x = e.target.closest('[data-x]')?.dataset.x;
+    if (x === 'cancel') return closeSheet();
+    if (x !== 'ok') return;
+    try {
+      if (kind === 'setup') state.cups = await api.call('POST', 'api/cups/stock', { owned: $('#cpOwned').value.trim(), warnAt: $('#cpWarn').value.trim() || 30 });
+      if (kind === 'count') { if ($('#cpCount').value.trim() === '') return toast('Bitte Anzahl eingeben', true); state.cups = await api.call('POST', 'api/cups/count', { counted: $('#cpCount').value.trim() }); }
+      if (kind === 'add') { if (!$('#cpAdd').value.trim()) return toast('Bitte Anzahl eingeben', true); state.cups = await api.call('POST', 'api/cups/stock', { add: $('#cpAdd').value.trim() }); }
+      closeSheet(); toast('Becher-Bestand gespeichert'); loadCupStock(); done?.();
+    } catch (err) { toast(err.message, true); }
+  };
 }
 
 // ---------------- Offline: Barverkäufe zwischenspeichern und nachsenden ----------------
@@ -1387,7 +1484,7 @@ function dispDone(order) {
     number: order.kitchen ? order.number : null, pickup: Boolean(order.kitchen) });
   disp.doneUntil = Date.now() + 20000;
 }
-function finishSale() { state.payOpts = null; state.ageOk = false; clearTimeout(state.ingT); state.ingT = setTimeout(() => loadIngredients().then(renderCatalog), 1500); if (state.ingredients.length) setTimeout(loadIngredients, 300); $('#kNote').value = ''; state.cart = []; renderCart(); renderCatalog(); document.body.classList.remove('cart-open'); }
+function finishSale() { state.payOpts = null; state.ageOk = false; clearTimeout(state.ingT); state.ingT = setTimeout(() => { loadIngredients().then(renderCatalog); if (depTypes().length) loadCupStock(); }, 1500); if (state.ingredients.length) setTimeout(loadIngredients, 300); $('#kNote').value = ''; state.cart = []; renderCart(); renderCatalog(); document.body.classList.remove('cart-open'); }
 
 // Barzahlung
 $('#payCash').onclick = async () => {
@@ -2021,10 +2118,77 @@ $('#histSeg').onclick = (e) => {
   } else loadHistory();
 };
 $('#evFrom').onchange = $('#evTo').onchange = () => loadEvent();
+// Event-Archiv: gespeicherte Zeiträume und Vergleich
+async function loadEventList() {
+  try { state.events = await api.call('GET', 'api/events'); } catch { state.events = []; }
+  const opts = state.events.map((e) => `<option value="${esc(e.id)}">${esc(e.name)} (${dayLabel(e.from)} – ${dayLabel(e.to)})</option>`).join('');
+  const cv = $('#evCmp').value;
+  $('#evSaved').innerHTML = `<option value="">Gespeicherte Events …</option>${opts}`;
+  $('#evCmp').innerHTML = `<option value="">Vergleichen mit …</option>${opts}`;
+  $('#evSaved').value = state.events.find((e) => e.from === $('#evFrom').value && e.to === $('#evTo').value)?.id || '';
+  $('#evCmp').value = state.events.some((e) => e.id === cv) ? cv : '';
+}
+$('#evSaved').onchange = () => {
+  const ev = state.events.find((e) => e.id === $('#evSaved').value);
+  if (!ev) return;
+  $('#evFrom').value = ev.from; $('#evTo').value = ev.to; loadEvent();
+};
+$('#evCmp').onchange = () => loadCompare();
+$('#evSave').onclick = () => {
+  const cur = state.events?.find((e) => e.id === $('#evSaved').value);
+  openSheet(`<h3>Als Event speichern</h3><p class="hint">${dayLabel($('#evFrom').value)} – ${dayLabel($('#evTo').value)}. Gleicher Name überschreibt den Zeitraum.</p>
+    <label class="f"><span>Name</span><input class="input" id="evName" maxlength="60" placeholder="z. B. Stadtfest 2026" value="${esc(cur?.name || '')}"></label>
+    ${cur ? `<button class="btn sm danger" data-x="del" style="margin-top:4px">„${esc(cur.name)}“ aus dem Archiv löschen</button>` : ''}
+    <div class="actions two"><button class="btn" data-x="cancel">Abbrechen</button><button class="btn primary" data-x="ok">Speichern</button></div>`);
+  setTimeout(() => $('#evName')?.focus(), 60);
+  $('#sheet').onclick = async (e) => {
+    const x = e.target.closest('[data-x]')?.dataset.x;
+    if (x === 'cancel') return closeSheet();
+    try {
+      if (x === 'del') { await api.call('DELETE', `api/events/${cur.id}`); closeSheet(); toast('Aus dem Archiv gelöscht (Verkäufe bleiben erhalten)'); return loadEventList(); }
+      if (x === 'ok') {
+        await api.call('POST', 'api/events', { name: $('#evName').value, from: $('#evFrom').value, to: $('#evTo').value });
+        closeSheet(); toast('Event gespeichert'); loadEventList();
+      }
+    } catch (err) { toast(err.message, true); }
+  };
+};
+async function loadCompare() {
+  const ev = state.events?.find((e) => e.id === $('#evCmp').value);
+  if (!ev || !evData) { $('#evCompare').innerHTML = ''; return; }
+  let b;
+  try { b = await api.call('GET', `api/report/event?from=${ev.from}&to=${ev.to}`); } catch (err) { return toast(err.message, true); }
+  const a = evData;
+  const aName = state.events.find((e) => e.from === a.from && e.to === a.to)?.name || `${dayLabel(a.from)} – ${dayLabel(a.to)}`;
+  const qty = (r) => r.top.reduce((t, x) => t + x.qty, 0);
+  const perDay = (r, v) => (r.salesDays ? Math.round(v / r.salesDays) : 0);
+  const rows = [
+    ['Verkaufstage', a.salesDays, b.salesDays, String],
+    ['Umsatz', a.total, b.total, eur], ['Umsatz je Tag', perDay(a, a.total), perDay(b, b.total), eur],
+    ['Bons', a.count, b.count, String], ['Ø Bon', a.average, b.average, eur],
+    ['Artikel verkauft', qty(a), qty(b), String], ['Becher ausgegeben', a.cupsIssued, b.cupsIssued, String],
+    ['Pfand gespendet', a.depositDonated, b.depositDonated, eur], ['Trinkgeld', a.tips, b.tips, eur],
+    ...(a.profit?.cost || b.profit?.cost ? [['Rohgewinn', a.profit.profit, b.profit.profit, eur]] : []),
+  ];
+  const delta = (x, y) => (!y ? (x ? '<td class="up">neu</td>' : '<td>–</td>') : (() => { const d = Math.round((x - y) / Math.abs(y) * 100); return `<td class="${d > 0 ? 'up' : d < 0 ? 'down' : ''}">${d > 0 ? '+' : d < 0 ? '−' : ''}${Math.abs(d)} %</td>`; })());
+  const names = [...new Set([...a.top.slice(0, 10).map((t) => t.name), ...b.top.slice(0, 5).map((t) => t.name)])];
+  const q = (r, n) => r.top.find((t) => t.name === n)?.qty || 0;
+  const hrs = [...new Set([...a.hours, ...b.hours].map((h) => h.hour))].sort((x, y) => ((x + 18) % 24) - ((y + 18) % 24));
+  const avg = (r, h) => { const x = r.hours.find((k) => k.hour === h); return x && r.salesDays ? x.total / r.salesDays : 0; };
+  const max = Math.max(1, ...hrs.flatMap((h) => [avg(a, h), avg(b, h)]));
+  $('#evCompare').innerHTML = `<h2 class="sec">Vergleich mit ${esc(ev.name)}</h2>
+    <div class="panel"><table class="mini num cmp pf-tab"><tr><th></th><th>${esc(aName)}</th><th>${esc(ev.name)}</th><th>±</th></tr>
+      ${rows.map(([l, x, y, f]) => `<tr><td>${l}</td><td><b>${f(x)}</b></td><td>${f(y)}</td>${delta(x, y)}</tr>`).join('')}</table></div>
+    ${names.length ? `<h2 class="sec">Renner im Vergleich (Stück)</h2><div class="panel"><table class="mini num cmp pf-tab"><tr><th>Artikel</th><th>${esc(aName)}</th><th>${esc(ev.name)}</th><th>±</th></tr>
+      ${names.map((n) => `<tr><td>${esc(n)}</td><td><b>${q(a, n)}</b></td><td>${q(b, n)}</td>${delta(q(a, n), q(b, n))}</tr>`).join('')}</table></div>` : ''}
+    ${hrs.length ? `<h2 class="sec">Ø Umsatz je Stunde und Tag</h2><div class="panel"><div class="hint"><span class="lg" style="background:var(--accent);margin-left:0"></span>${esc(aName)}<span class="lg" style="background:var(--muted);opacity:.55"></span>${esc(ev.name)}</div>
+      <div class="cmp-bars">${hrs.map((h) => `<div class="h" title="${h} Uhr: ${eur(Math.round(avg(a, h)))} / ${eur(Math.round(avg(b, h)))}"><i class="a" style="height:${avg(a, h) / max * 100}%"></i><i class="b" style="height:${avg(b, h) / max * 100}%"></i><span>${h}</span></div>`).join('')}</div></div>` : ''}`;
+}
 async function loadEvent() {
   try { evData = await api.call('GET', `api/report/event?from=${$('#evFrom').value}&to=${$('#evTo').value}`); }
   catch (err) { return toast(err.message, true); }
   $('#evBody').innerHTML = eventHtml(evData);
+  loadEventList().then(loadCompare);
   const upd = () => {
     state.shopDays = Math.max(1, Number($('#shopDays').value) || 1);
     state.shopBuf = Math.max(0, Number($('#shopBuf').value) || 0);
@@ -2204,7 +2368,9 @@ function renderCups(c, date) {
         <span class="hint num">Am ${new Date(date + 'T12:00').toLocaleDateString('de-DE')}: ${c.day.issued} ausgegeben · ${c.day.returned} zurück${c.day.donated ? ` (${c.day.donated} gespendet)` : ''}</span>
         <button class="btn sm" id="cupsReset">Neu zählen ab jetzt</button>
       </div>
+      ${cupStockHtml(c)}
     </div>`;
+  box.onclick = (e) => { const k = e.target.closest('[data-cup]')?.dataset.cup; if (k) { state.cups = c; openCupSheet(k, loadHistory); } };
   $('#cupsReset').onclick = async () => {
     if (!(await askConfirm('Zählung der Becher im Umlauf ab jetzt neu beginnen? Zum Beispiel vor einem neuen Event. Verkäufe und Umsätze bleiben erhalten.', 'Neu beginnen'))) return;
     closeSheet();
@@ -3376,6 +3542,7 @@ function renderLive(r, cash) {
       <div class="panel"><div class="k">Artikel verkauft</div><div class="v">${drinks}</div></div>
       <div class="panel"><div class="k">Diese Stunde</div><div class="v">${eur(lastHour)}</div></div>
       <div class="panel"><div class="k">Becher im Umlauf</div><div class="v">${r.cups?.inCirculation ?? '–'}</div></div>
+      ${r.cups?.stock ? `<div class="panel"><div class="k">Becher am Stand</div><div class="v" style="${r.cups.stock.low ? 'color:var(--danger)' : ''}">${r.cups.stock.atStand} <span class="hint" style="font-size:13px">/ ${r.cups.stock.owned}</span></div></div>` : ''}
       <div class="panel"><div class="k">Kasse (Soll)</div><div class="v">${cs ? eur(cs.expected) : '<span style="font-size:15px">geschlossen</span>'}</div></div>
     </div>
     ${r.hours.length ? `<div class="panel"><div class="k hint">Umsatz je Stunde</div><div class="lv-bars">${r.hours.map((h) => `<div style="height:${Math.round(h.total / max * 100)}%" title="${h.hour} Uhr: ${eur(h.total)}"><span>${h.hour}</span></div>`).join('')}</div><div style="height:18px"></div></div>` : ''}
@@ -3498,7 +3665,7 @@ window.addEventListener('hashchange', applyRoute);
     // Pi ohne Internet: Server-Uhr an die Uhr dieses Geräts angleichen
     if (api.remote) api.call('POST', 'api/time', { now: Date.now() }).catch(() => {});
     if (isKitchen() || isBoard() || isLive()) applyRoute(); else await resumeSwitch();
-    renderOffBanner(); syncOffline();
+    renderOffBanner(); syncOffline(); if (depTypes().length) loadCupStock();
   } catch (err) { toast(err.message, true); }
 })();
 </script>

@@ -139,6 +139,8 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
   db.inventories ||= [];
   db.purchases ||= [];
   db.losses ||= [];
+  db.events ||= [];
+  db.cupCounts ||= [];
   db.invDraft ||= null;
   db.settings.areas ||= ['Bar', 'Lager'];
   db.settings.happyHour ||= { enabled: false, from: '17:00', to: '19:00' };
@@ -431,7 +433,17 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
     }
     const types = Object.values(byType).map((t) => ({ ...t, inCirculation: t.issued - t.returned }));
     const sumOf = (k) => types.reduce((s, t) => s + t[k], 0);
+    // Becher-Bestand: Becher im Besitz − Becher bei Gästen = Becher am Stand
+    const cs = db.settings.cupStock;
+    const stock = cs?.owned != null ? {
+      owned: cs.owned, warnAt: cs.warnAt ?? 30,
+      atStand: cs.owned - sumOf('inCirculation'),
+      low: cs.owned - sumOf('inCirculation') <= (cs.warnAt ?? 30),
+      lost: db.cupCounts.reduce((t, c) => t + Math.max(0, c.lost), 0),
+      counts: db.cupCounts.slice(-10).reverse(),
+    } : null;
     return {
+      stock,
       since,
       issued: sumOf('issued'),
       returned: sumOf('returned'),
@@ -595,6 +607,12 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
       closingsDifference: closings.reduce((s, c) => s + (c.difference || 0), 0),
       usage: usageReport(from, to),
       profit: profitOf(db.orders.filter((o) => o.status === 'paid' && inRange(o.createdAt))),
+      hours: Object.values(reps.flatMap((r) => r.hours).reduce((m, h) => {
+        const b = (m[h.hour] ||= { hour: h.hour, total: 0, count: 0, days: 0 });
+        b.total += h.total; b.count += h.count; if (h.count) b.days++;
+        return m;
+      }, {})).sort((a, b) => ((a.hour + 18) % 24) - ((b.hour + 18) % 24)),
+      salesDays: reps.filter((r) => r.count > 0).length,
       purchasesTotal: db.purchases.filter((x) => inRange(x.at)).reduce((t, x) => t + (x.total || 0), 0),
       purchasesMissing: db.purchases.filter((x) => inRange(x.at) && x.total == null).length,
       lossesValue: db.losses.filter((x) => inRange(x.at)).reduce((t, x) => t + (x.value || 0), 0),
@@ -1254,6 +1272,30 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
     // ---------- Becher im Umlauf ----------
     if (res === 'cups') {
       if (method === 'GET' && !id) return cupStats(query.date || dayKey(new Date().toISOString(), tz));
+      if (method === 'POST' && id === 'stock') {
+        const cur = db.settings.cupStock || { owned: null, warnAt: 30 };
+        const int = (v, max = 1_000_000) => { const n = Math.round(Number(v)); if (!Number.isFinite(n) || n < 0 || n > max) throw httpError(400, 'Ungültige Anzahl'); return n; };
+        if (body.owned !== undefined) cur.owned = body.owned === null || body.owned === '' ? null : int(body.owned);
+        if (body.add !== undefined) { if (cur.owned == null) throw httpError(400, 'Bitte zuerst den Becher-Bestand eintragen'); cur.owned += int(body.add); }
+        if (body.warnAt !== undefined) cur.warnAt = int(body.warnAt, 100_000);
+        db.settings.cupStock = cur;
+        await save();
+        return cupStats(dayKey(new Date().toISOString(), tz));
+      }
+      if (method === 'POST' && id === 'count') {
+        // Becher am Stand gezählt: Differenz = Schwund (Bruch/mitgenommen), Bestand wird angepasst
+        const cur = db.settings.cupStock;
+        if (cur?.owned == null) throw httpError(400, 'Bitte zuerst den Becher-Bestand eintragen');
+        const counted = Math.round(Number(body.counted));
+        if (!Number.isFinite(counted) || counted < 0 || counted > 1_000_000) throw httpError(400, 'Ungültige Anzahl');
+        const before = cupStats(null);
+        const expected = before.stock.atStand;
+        const inCirc = cur.owned - expected;
+        db.cupCounts.push({ id: uid('cup'), at: new Date().toISOString(), counted, expected, lost: expected - counted, ownedBefore: cur.owned });
+        cur.owned = counted + inCirc;
+        await save();
+        return cupStats(dayKey(new Date().toISOString(), tz));
+      }
       if (method === 'POST' && id === 'reset') {
         db.settings.cupsSince = new Date().toISOString();
         await save();
@@ -1306,6 +1348,27 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
         c.closedAt = new Date().toISOString();
         await save();
         return cashSummary(c);
+      }
+    }
+
+    // ---------- Event-Archiv ----------
+    if (res === 'events') {
+      if (method === 'GET' && !id) return db.events.slice().sort((a, b) => b.from.localeCompare(a.from));
+      if (method === 'POST' && !id) {
+        const name = String(body.name || '').trim().slice(0, 60);
+        const valid = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d || '');
+        if (!name) throw httpError(400, 'Bitte einen Namen eingeben');
+        if (!valid(body.from) || !valid(body.to)) throw httpError(400, 'Zeitraum ungültig');
+        const [from, to] = body.from <= body.to ? [body.from, body.to] : [body.to, body.from];
+        const ex = db.events.find((e) => e.name.toLowerCase() === name.toLowerCase());
+        if (ex) Object.assign(ex, { from, to }); else db.events.push({ id: uid('ev'), name, from, to, createdAt: new Date().toISOString() });
+        await save();
+        return db.events;
+      }
+      if (method === 'DELETE' && id) {
+        db.events = db.events.filter((e) => e.id !== id);
+        await save();
+        return db.events;
       }
     }
 

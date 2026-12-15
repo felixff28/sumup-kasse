@@ -32,6 +32,11 @@ Zwei Wege, umschaltbar in den Einstellungen:
 - Artikelverwaltung, Terminal koppeln/auswählen/entkoppeln, Akku-/Online-Status
 - Optionaler PIN-Schutz, Demo-Modus ohne SumUp-Konto
 
+## Dunkelmodus, Becher-Bestand, Event-Archiv
+- **Dunkelmodus:** Einstellungen → Darstellung (Hell/Dunkel/Automatisch, je Gerät).
+- **Becher-Bestand:** Umsatz → Tag → Becher im Umlauf → „Becher-Bestand eintragen“. Zeigt Becher am Stand (Besitz − bei Gästen), warnt in der Kasse, „Becher gezählt“ erfasst Schwund, „Zugekauft“ erhöht den Bestand.
+- **Event-Archiv:** Umsatz → Event → Zeitraum wählen → „Als Event speichern“ (z. B. „Stadtfest 2026“). „Vergleichen mit …“ zeigt Kennzahlen, Renner und Ø-Umsatz je Stunde gegenüber einem anderen Event.
+
 ## Gewinn je Cocktail
 - **Gewinn:** Einkaufspreis je Gebinde bei den Zutaten eintragen → Artikel zeigen Wareneinsatz und Marge; Tages- und Event-Bericht zeigen Warenumsatz, Wareneinsatz, Rohgewinn je Artikel sowie Einkäufe und Bruch im Zeitraum.
 
