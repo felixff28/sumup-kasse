@@ -32,6 +32,9 @@ Zwei Wege, umschaltbar in den Einstellungen:
 - Artikelverwaltung, Terminal koppeln/auswählen/entkoppeln, Akku-/Online-Status
 - Optionaler PIN-Schutz, Demo-Modus ohne SumUp-Konto
 
+## Chef-App (Live-Umsatz + Inventur)
+Zweite Android-App `KasseChef.apk` (eigenes Symbol, läuft neben der Kasse): nur Live-Umsatz und Inventur. Beim ersten Start „Server einstellen“ (Adresse des Pi). Im Browser: `…/#chef`.
+
 ## Dunkelmodus, Becher-Bestand, Event-Archiv
 - **Dunkelmodus:** Einstellungen → Darstellung (Hell/Dunkel/Automatisch, je Gerät).
 - **Becher-Bestand:** Umsatz → Tag → Becher im Umlauf → „Becher-Bestand eintragen“. Zeigt Becher am Stand (Besitz − bei Gästen), warnt in der Kasse, „Becher gezählt“ erfasst Schwund, „Zugekauft“ erhöht den Bestand.

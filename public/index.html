@@ -201,6 +201,14 @@ body.novat .vat-only{display:none!important}
 #live{display:none;min-height:100dvh;background:var(--bg);padding:calc(16px + env(safe-area-inset-top)) 16px 30px;max-width:620px;margin:0 auto}
 body.live-mode #app,body.live-mode #board{display:none}
 body.live-mode #live{display:block}
+.chef-tabs{display:none;position:sticky;top:0;z-index:5;background:var(--bg);padding:8px 0 10px;margin-bottom:4px}
+body.chef-mode .chef-tabs{display:block}
+body.chef-mode #app,body.chef-mode #board{display:none}
+body.chef-mode #live{display:block}
+body.chef-mode.inv-mode #live{display:none}
+.chef-tabs .seg{margin:0}
+#chefInv .big-cta{width:100%;height:56px;font-size:17px;margin:12px 0}
+.lv-foot{display:flex;justify-content:center;gap:10px;margin-top:18px}
 .lv-head{display:flex;justify-content:space-between;align-items:baseline}
 .lv-head h1{font-size:22px;margin:0}
 .lv-big{font-size:46px;font-weight:800;letter-spacing:-.02em;margin:6px 0 2px}
@@ -720,9 +728,20 @@ textarea.input{height:auto;padding:10px 12px;min-height:70px;resize:vertical}
 </div>
 
 <div id="live">
-  <div class="lv-head"><h1 id="lvTitle">Live-Umsatz</h1><span class="hint num" id="lvTime"></span></div>
-  <div id="lvBody"><p class="hint">Lädt …</p></div>
-  <p class="hint" style="text-align:center;margin-top:20px">Aktualisiert sich alle 30 Sekunden · nur lesen</p>
+  <div class="chef-tabs"><div class="seg" id="chefSeg"><button data-c="live" class="on">📈 Umsatz</button><button data-c="inv">📋 Inventur</button></div></div>
+  <div class="banner" id="chefConn" hidden style="border-radius:10px;margin-bottom:10px;cursor:pointer"></div>
+  <div id="chefLive">
+    <div class="lv-head"><h1 id="lvTitle">Live-Umsatz</h1><span class="hint num" id="lvTime"></span></div>
+    <div id="lvBody"><p class="hint">Lädt …</p></div>
+    <p class="hint" style="text-align:center;margin-top:20px">Aktualisiert sich alle 30 Sekunden · nur lesen</p>
+  </div>
+  <div id="chefInv" hidden>
+    <div class="lv-head"><h1>Inventur</h1></div>
+    <div id="chefInvState"></div>
+    <h2 class="sec">Letzte Inventuren</h2>
+    <ul class="list" id="chefInvList"></ul>
+  </div>
+  <div class="lv-foot" id="chefFoot" hidden><button class="btn sm" id="chefServer">Server einstellen</button><button class="btn sm" id="chefTheme">Hell/Dunkel</button></div>
 </div>
 
 <div id="board">
@@ -2748,6 +2767,7 @@ function closeInventoryScreen() {
   clearInterval(inv.poll);
   document.body.classList.remove('inv-mode');
   if (state.view === 'products') { renderInvCta(); loadIngredients().then(renderIngList); }
+  if (isChef()) loadChefInv();
 }
 async function pollInventory() {
   if (Object.keys(inv.dirty).length) return; // eigene Änderungen erst speichern
@@ -3519,7 +3539,9 @@ $('#kBack').onclick = () => { history.replaceState(null, '', location.pathname);
 $('#kOpen').onclick = () => { location.hash = 'bar'; };
 // ---------------- Live-Umsatz (#live) ----------------
 const live = { timer: null };
-const isLive = () => location.hash === '#live';
+const isLive = () => location.hash === '#live' || location.hash === '#chef';
+const isChef = () => location.hash === '#chef';
+let chefTab = lsGet('pos-chef-tab') || 'live';
 async function loadLive() {
   try {
     const [rep, cash, settings] = await Promise.all([api.call('GET', `api/report?date=${today()}`), api.call('GET', 'api/cash').catch(() => null), api.call('GET', 'api/settings')]);
@@ -3551,6 +3573,57 @@ function renderLive(r, cash) {
     <div class="panel"><div class="brk num">${r.top.slice(0, 6).map((t) => `<div><span>${t.qty} × ${esc(t.name)}</span><span>${eur(t.gross)}</span></div>`).join('') || '<div><span class="hint">Noch nichts verkauft</span></div>'}</div></div>
     ${r.helperQty || r.voucherQty ? `<p class="hint">Helfergetränke ${r.helperQty} · Wertmarken ${r.voucherQty}</p>` : ''}`;
 }
+
+// ---------------- Chef-App (#chef): Live-Umsatz + Inventur ----------------
+function showChefTab(t) {
+  chefTab = t; lsSet('pos-chef-tab', t);
+  $$('#chefSeg button').forEach((b) => b.classList.toggle('on', b.dataset.c === t));
+  $('#chefLive').hidden = t !== 'live';
+  $('#chefInv').hidden = t !== 'inv';
+  $('#chefFoot').style.display = isApp ? '' : 'none';
+  const local = isApp && !api.remote;
+  $('#chefConn').hidden = !local;
+  if (local) $('#chefConn').textContent = state.localFallback ? `⚠ Kassen-Server ${state.localFallback} nicht erreichbar – tippen zum Neu verbinden.` : '⚠ Noch kein Kassen-Server eingestellt – unten „Server einstellen“ tippen.';
+  if (t === 'inv') loadChefInv();
+}
+$('#chefSeg').onclick = (e) => { const t = e.target.closest('[data-c]')?.dataset.c; if (t) showChefTab(t); };
+$('#chefConn').onclick = () => { if (state.localFallback) location.href = state.localFallback + '/#chef'; };
+async function loadChefInv() {
+  let v = null, list = [];
+  try { [v, list] = await Promise.all([api.call('GET', 'api/inventory-draft'), api.call('GET', 'api/inventories')]); } catch (err) { $('#chefInvState').innerHTML = `<p class="hint" style="color:var(--danger)">${esc(err.message)}</p>`; return; }
+  const d = v.draft;
+  $('#chefInvState').innerHTML = d
+    ? `<div class="panel"><b>Inventur läuft</b><div class="hint num" style="margin-top:4px">seit ${dateTime(d.startedAt || d.createdAt || d.updatedAt)} · ${v.progress.map((p) => `${esc(p.area)} ${p.counted}/${p.total}`).join(' · ')}</div>
+        <button class="btn primary big-cta" id="chefInvGo">Weiterzählen</button><p class="hint" style="margin:0">Mehrere Handys können gleichzeitig zählen.</p></div>`
+    : `<div class="panel"><b>Keine Inventur offen</b><div class="hint" style="margin-top:4px">Am besten nach Feierabend, wenn die Bar ins Lager geräumt ist.</div>
+        <button class="btn primary big-cta" id="chefInvGo">Inventur starten</button></div>`;
+  $('#chefInvGo').onclick = () => openInventoryScreen();
+  $('#chefInvList').innerHTML = list.length ? list.slice(0, 15).map((x) => `
+    <li class="click" data-inv="${x.id}"><div class="grow"><div class="t">Inventur ${x.number}${x.note ? ` · ${esc(x.note)}` : ''}</div>
+      <div class="s num">${dateTime(x.at)} · ${x.lines} Zutaten · ${x.withDiff} mit Differenz</div></div>
+      ${x.diffValue != null ? `<strong class="num ${x.diffValue < 0 ? 'ing-low' : ''}">${fmtDiff(x.diffValue)}</strong>` : ''}</li>`).join('')
+    : '<li><span class="hint">Noch keine Inventur.</span></li>';
+}
+$('#chefInvList').onclick = async (e) => {
+  const li = e.target.closest('li[data-inv]');
+  if (!li) return;
+  try { showInventory(await api.call('GET', `api/inventories/${li.dataset.inv}`)); } catch (err) { toast(err.message, true); }
+};
+$('#chefServer').onclick = () => {
+  const cur = appInfo().serverUrl || '';
+  openSheet(`<h3>Kassen-Server</h3><p class="hint">Adresse des Raspberry Pi, z. B. http://10.42.0.1:3000</p>
+    <label class="f"><span>Adresse</span><input class="input" id="chefSrv" inputmode="url" autocapitalize="off" spellcheck="false" value="${esc(cur)}" placeholder="http://10.42.0.1:3000"></label>
+    <div class="actions two"><button class="btn" data-x="cancel">Abbrechen</button><button class="btn primary" data-x="ok">Speichern</button></div>`);
+  $('#sheet').onclick = (e) => {
+    const x = e.target.closest('[data-x]')?.dataset.x;
+    if (x === 'cancel') return closeSheet();
+    if (x !== 'ok') return;
+    const v = $('#chefSrv').value.trim().replace(/\/+$/, '');
+    if (v && !/^https?:\/\/[^\s]+$/i.test(v)) return toast('Adresse muss mit http:// oder https:// beginnen', true);
+    AP.setServerUrl(v);
+  };
+};
+$('#chefTheme').onclick = () => { lsSet('pos-theme', document.body.classList.contains('dark') ? 'light' : 'dark'); applyTheme(); };
 
 // ---------------- Preistafel (#preise) ----------------
 const board = { timer: null };
@@ -3631,8 +3704,9 @@ $('#bBack').onclick = () => { history.replaceState(null, '', location.pathname);
 function applyRoute() {
   const lOn = isLive();
   document.body.classList.toggle('live-mode', lOn);
+  document.body.classList.toggle('chef-mode', isChef());
   clearInterval(live.timer);
-  if (lOn) { closeSheet(); loadLive(); live.timer = setInterval(loadLive, 30000); }
+  if (lOn) { closeSheet(); loadLive(); live.timer = setInterval(() => { if (!document.body.classList.contains('inv-mode')) loadLive(); }, 30000); if (isChef()) showChefTab(chefTab); }
   const bOn = isBoard();
   document.body.classList.toggle('board-mode', bOn);
   clearInterval(board.timer);

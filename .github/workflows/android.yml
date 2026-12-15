@@ -55,7 +55,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: kasse-apk
-          path: android/app/build/outputs/apk/release/*.apk
+          path: android/app/build/outputs/apk/*/release/*.apk
 
       # APK als Release „Aktuelle App“ veröffentlichen: direkter Download aufs Handy
       - name: Release mit APK aktualisieren
@@ -63,8 +63,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp android/app/build/outputs/apk/release/app-release.apk Kasse.apk
+          cp android/app/build/outputs/apk/kasse/release/app-kasse-release.apk Kasse.apk
+          cp android/app/build/outputs/apk/chef/release/app-chef-release.apk KasseChef.apk
           gh release delete aktuell --yes --cleanup-tag 2>/dev/null || true
-          gh release create aktuell Kasse.apk --title "Kasse – aktuelle App" \
-            --notes "Automatisch gebaut aus ${GITHUB_SHA::7} am $(date '+%d.%m.%Y %H:%M') UTC. Kasse.apk aufs Android-Gerät laden und installieren." \
+          gh release create aktuell Kasse.apk KasseChef.apk --title "Kasse – aktuelle App" \
+            --notes "Automatisch gebaut aus ${GITHUB_SHA::7} am $(date '+%d.%m.%Y %H:%M') UTC. Kasse.apk = Kasse, KasseChef.apk = Live-Umsatz + Inventur fürs Handy." \
             --target "$GITHUB_SHA"

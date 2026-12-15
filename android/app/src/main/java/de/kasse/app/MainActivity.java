@@ -132,7 +132,7 @@ public class MainActivity extends Activity {
                 if (request.isForMainFrame() && !request.getUrl().toString().startsWith("https://" + ASSET_HOST)) {
                     Toast.makeText(MainActivity.this,
                             "Server nicht erreichbar – Kasse läuft nur auf diesem Gerät", Toast.LENGTH_LONG).show();
-                    view.loadUrl(LOCAL_URL);
+                    view.loadUrl(LOCAL_URL + BuildConfig.START_HASH);
                 }
             }
 
@@ -149,7 +149,7 @@ public class MainActivity extends Activity {
 
     private String startUrl() {
         String server = prefs.getString(KEY_SERVER, "");
-        return server == null || server.isEmpty() ? LOCAL_URL : server + "/";
+        return (server == null || server.isEmpty() ? LOCAL_URL : server + "/") + BuildConfig.START_HASH;
     }
 
     /** Die Brücke steht nur der eigenen Oberfläche zur Verfügung (App-Assets oder eingestellter Server). */

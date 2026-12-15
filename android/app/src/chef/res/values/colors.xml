@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Chef-App: anderes Icon-Hintergrund, damit man sie von der Kasse unterscheidet -->
+    <color name="accent">#2F3B52</color>
+</resources>

@@ -54,3 +54,7 @@ Das Projekt wurde nicht in Android Studio kompiliert (keine Verbindung zu Google
 Versionen laut SumUp-Doku: SDK 7.2.0, minSdk 26, targetSdk 36, AGP 9.2.1, Java 17; Gradle 9.4.1.
 Falls der Build an einem SumUp-Import scheitert (`com.sumup.merchant.reader.api.*`), bitte den Paketnamen
 mit dem SumUp-Beispielprojekt `sumup/sumup-android-sdk` abgleichen.
+
+
+## Zwei Apps
+Der Build erzeugt `app-kasse-release.apk` (Kasse) und `app-chef-release.apk` (Kasse Chef, Paket `…kasse.chef`, öffnet `#chef`). Das Release `aktuell` enthält `Kasse.apk` und `KasseChef.apk`.

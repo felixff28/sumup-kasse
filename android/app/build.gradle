@@ -22,6 +22,23 @@ android {
 
     buildFeatures {
         buildConfig true
+        resValues true
+    }
+
+    // Zwei Apps aus einem Projekt: die Kasse und die schlanke Chef-App (Live-Umsatz + Inventur)
+    flavorDimensions = ['rolle']
+    productFlavors {
+        kasse {
+            dimension 'rolle'
+            buildConfigField 'String', 'START_HASH', '""'
+            resValue 'string', 'app_name', 'Kasse'
+        }
+        chef {
+            dimension 'rolle'
+            applicationIdSuffix '.chef'
+            buildConfigField 'String', 'START_HASH', '"#chef"'
+            resValue 'string', 'app_name', 'Kasse Chef'
+        }
     }
 
     compileOptions {
