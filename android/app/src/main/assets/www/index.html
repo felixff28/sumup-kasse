@@ -1879,7 +1879,12 @@ function closeDrawerSheet() {
       <input class="input num" type="number" min="0" inputmode="numeric" data-d="${d}" placeholder="0"><span class="sum num" data-s="${d}"></span></label>`).join('')}</div></div>
     <div id="sumBox" hidden><label class="f"><span>Gezählter Betrag</span><input class="input num" id="cntSum" inputmode="decimal" placeholder="0,00"></label></div>
     <div class="diff" id="diffBox"><span>Ist <span class="num" id="istVal">${eur(0)}</span></span><strong class="num" id="diffVal"></strong></div>
-    <label class="f"><span>Bleibt als Wechselgeld in der Kasse</span><input class="input num" id="nextOpen" inputmode="decimal" placeholder="alles"></label>
+    <label class="f"><span>Bleibt in der Kasse (Rest wird entnommen)</span><input class="input num" id="nextOpen" inputmode="decimal" value="${moneyStr(0)}"></label>
+    <div class="row" style="gap:8px;flex-wrap:wrap;margin:-4px 0 6px">
+      <button class="btn sm" data-nx="0">0 € – alles entnehmen</button>
+      ${c.opening ? `<button class="btn sm" data-nx="${c.opening}">Anfangsbestand ${eur(c.opening)}</button>` : ''}
+      <button class="btn sm" data-nx="all">alles lassen</button></div>
+    <p class="hint" style="margin-top:0" id="nextHint"></p>
     <label class="f"><span>Notiz (optional)</span><input class="input" id="closeNote" placeholder="z. B. Differenz erklärt durch …"></label>
     <div class="actions two"><button class="btn" data-x="cancel">Abbrechen</button><button class="btn primary" data-x="ok">Abschließen</button></div>`, { dismissable: false });
   const counted = () => mode === 'count'
@@ -1890,6 +1895,8 @@ function closeDrawerSheet() {
     $('#istVal').textContent = eur(ist);
     $('#diffVal').textContent = d === 0 ? 'stimmt' : `${fmtDiff(d)} ${d < 0 ? 'Fehlbetrag' : 'Überschuss'}`;
     $('#diffBox').className = 'diff ' + (d === 0 ? 'ok' : d < 0 ? 'minus' : 'plus');
+    const nx = $('#nextOpen').value.trim() === '' ? ist : Math.min(parseMoney($('#nextOpen').value) || 0, ist);
+    $('#nextHint').textContent = `Entnehmen: ${eur(Math.max(0, ist - nx))} · Bestand danach: ${eur(nx)}`;
   };
   $('#sheet').oninput = (e) => {
     const d = e.target.dataset.d;
@@ -1897,6 +1904,8 @@ function closeDrawerSheet() {
     upd();
   };
   $('#sheet').onclick = async (e) => {
+    const nx = e.target.closest('[data-nx]')?.dataset.nx;
+    if (nx) { $('#nextOpen').value = nx === 'all' ? moneyStr(counted()) : moneyStr(Number(nx)); return upd(); }
     const m = e.target.closest('[data-m]')?.dataset.m;
     if (m) {
       mode = m;
@@ -1939,8 +1948,8 @@ function closingHtml(h) {
     <hr><div class="r tot"><span>SOLL</span><span>${eur(h.expected)}</span></div>
     <div class="r tot"><span>IST (gezählt)</span><span>${eur(h.counted)}</span></div>
     <div class="r tot"><span>DIFFERENZ</span><span>${fmtDiff(h.difference)}</span></div>${den}
-    <hr><div class="r"><span>Wechselgeld verbleibt</span><span>${eur(h.nextOpening ?? h.counted)}</span></div>
-    <div class="r"><span>Abgeschöpft</span><span>${eur(removed)}</span></div>
+    <hr><div class="r"><span>Entnommen</span><span>${eur(removed)}</span></div>
+    <div class="r tot"><span>BESTAND DANACH</span><span>${eur(h.nextOpening ?? h.counted)}</span></div>
     ${h.note ? `<hr><div>Notiz: ${esc(h.note)}</div>` : ''}
   </div>`;
 }
