@@ -139,6 +139,8 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
   db.inventories ||= [];
   db.purchases ||= [];
   db.losses ||= [];
+  db.shifts ||= [];
+  if (db.settings && db.settings.shifts === undefined) db.settings.shifts = false;
   db.invDraft ||= null;
   db.settings.areas ||= ['Bar', 'Lager'];
   db.settings.happyHour ||= { enabled: false, from: '17:00', to: '19:00' };
@@ -444,6 +446,63 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
     };
   }
 
+  // ---------- Wareneinsatz & Gewinn ----------
+  const unitCost = (g) => (g && g.packPrice && g.packSize ? g.packPrice / g.packSize : null);
+  function recipeCost(recipe) {
+    if (!recipe?.length) return { cost: null, missing: true };
+    let c = 0, missing = false;
+    for (const r of recipe) {
+      const u = unitCost(db.ingredients.find((g) => g.id === r.ingredientId));
+      if (u == null) { missing = true; continue; }
+      c += u * r.amount;
+    }
+    return { cost: Math.round(c), missing };
+  }
+  function profitOf(paid) {
+    const per = {};
+    let otherDiscount = 0;
+    for (const o of paid) for (const i of o.items) {
+      if (i.kind || !i.productId) continue;
+      const p = (per[i.productId] ||= { productId: i.productId, name: i.name, qty: 0, free: 0, revenue: 0, cost: 0, incomplete: false });
+      p.qty += i.qty; p.revenue += i.price * i.qty;
+      const rc = recipeCost(i.recipe || db.products.find((x) => x.id === i.productId)?.recipe);
+      p.cost += (rc.cost || 0) * i.qty;
+      if (rc.missing) p.incomplete = true;
+    }
+    for (const o of paid) for (const i of o.items) {
+      if (i.kind !== 'helper' && i.kind !== 'voucher') continue;
+      if (i.productId && per[i.productId]) { per[i.productId].revenue += i.price * i.qty; per[i.productId].free += i.qty; }
+      else otherDiscount += -i.price * i.qty;
+    }
+    const items = Object.values(per).map((p) => ({ ...p, profit: p.revenue - p.cost, margin: p.revenue > 0 ? Math.round(((p.revenue - p.cost) / p.revenue) * 100) : null }))
+      .sort((a, b) => b.profit - a.profit);
+    const revenue = items.reduce((t, p) => t + p.revenue, 0) - otherDiscount;
+    const cost = items.reduce((t, p) => t + p.cost, 0);
+    return { items, revenue, cost, profit: revenue - cost, margin: revenue > 0 ? Math.round(((revenue - cost) / revenue) * 100) : null,
+      incomplete: items.filter((p) => p.incomplete).map((p) => p.name) };
+  }
+  // ---------- Schichten ----------
+  const curShift = () => db.shifts.find((x) => !x.endedAt) || null;
+  function shiftView(sh) {
+    const os = db.orders.filter((o) => o.shiftId === sh.id && o.status === 'paid');
+    let tips = 0, helperQty = 0;
+    for (const o of os) for (const i of o.items) { if (i.kind === 'tip') tips += i.price * i.qty; if (i.kind === 'helper') helperQty += i.qty; }
+    const cs = openSession();
+    return { ...sh, count: os.length, total: os.reduce((t, o) => t + o.total, 0),
+      cash: os.reduce((t, o) => t + cashOf(o), 0), card: os.reduce((t, o) => t + cardOf(o), 0), tips, helperQty,
+      cashNow: !sh.endedAt && cs ? cashSummary(cs).expected : null };
+  }
+  function endShift(sh, body = {}) {
+    const cs = openSession();
+    sh.endedAt = new Date().toISOString();
+    sh.cashEnd = cs ? cashSummary(cs).expected : null;
+    if (body.counted != null && body.counted !== '') {
+      sh.counted = cleanAmount(body.counted);
+      sh.difference = sh.cashEnd != null ? sh.counted - sh.cashEnd : null;
+    }
+    if (body.note) sh.note = String(body.note).slice(0, 200);
+  }
+
   function report(date, { allTop = false } = {}) {
     const orders = db.orders.filter((o) => dayKey(o.createdAt, tz) === date);
     const paid = orders.filter((o) => o.status === 'paid');
@@ -503,6 +562,14 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
       cups: cupStats(date),
       usage: usageReport(date, date),
       top: Object.values(top).sort((a, b) => b.gross - a.gross).slice(0, allTop ? 500 : 10),
+      profit: profitOf(paid),
+      byCashier: Object.values(paid.reduce((m, o) => {
+        const k = o.cashier || '–';
+        const b = (m[k] ||= { name: k, count: 0, total: 0, cash: 0, card: 0 });
+        b.count++; b.total += o.total; b.cash += cashOf(o); b.card += cardOf(o);
+        return m;
+      }, {})).sort((a, b) => b.total - a.total),
+      shifts: db.shifts.filter((x) => dayKey(x.startedAt, tz) === date || (x.endedAt && dayKey(x.endedAt, tz) === date) || (!x.endedAt && date === dayKey(new Date().toISOString(), tz))).map(shiftView),
     };
   }
 
@@ -558,6 +625,11 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
       closings,
       closingsDifference: closings.reduce((s, c) => s + (c.difference || 0), 0),
       usage: usageReport(from, to),
+      profit: profitOf(db.orders.filter((o) => o.status === 'paid' && inRange(o.createdAt))),
+      purchasesTotal: db.purchases.filter((x) => inRange(x.at)).reduce((t, x) => t + (x.total || 0), 0),
+      purchasesMissing: db.purchases.filter((x) => inRange(x.at) && x.total == null).length,
+      lossesValue: db.losses.filter((x) => inRange(x.at)).reduce((t, x) => t + (x.value || 0), 0),
+      shifts: db.shifts.filter((x) => inRange(x.startedAt)).map(shiftView),
     };
   }
 
@@ -627,6 +699,7 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
         }
         if (body.tipPrompt !== undefined) db.settings.tipPrompt = Boolean(body.tipPrompt);
         if (body.ageCheck !== undefined) db.settings.ageCheck = Boolean(body.ageCheck);
+        if (body.shifts !== undefined) db.settings.shifts = Boolean(body.shifts);
         if (body.board) {
           const b = body.board, txt = (v, n) => String(v ?? '').trim().slice(0, n);
           const ids = new Set(db.products.map((p) => p.id));
@@ -715,6 +788,7 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
           number: ++db.seq,
           createdAt: new Date().toISOString(),
           ...(offlineId ? { offlineId } : {}),
+          ...(curShift() ? { shiftId: curShift().id, cashier: curShift().name } : {}),
           items,
           total,
           vat,
@@ -1235,7 +1309,8 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
       }
       if (method === 'POST' && id === 'open') {
         if (openSession()) throw httpError(400, 'Die Kasse ist bereits geöffnet');
-        const c = { id: uid('cs'), number: db.cashSessions.length + 1, openedAt: new Date().toISOString(), opening: cleanAmount(body.amount), moves: [] };
+        const c = { id: uid('cs'), number: db.cashSessions.length + 1, openedAt: new Date().toISOString(), opening: cleanAmount(body.amount), moves: [],
+          ...(curShift() ? { cashier: curShift().name } : {}) };
         db.cashSessions.push(c);
         await save();
         return cashSummary(c);
@@ -1266,6 +1341,32 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
         c.closedAt = new Date().toISOString();
         await save();
         return cashSummary(c);
+      }
+    }
+
+    // ---------- Schichten & Kassierer ----------
+    if (res === 'shifts') {
+      if (method === 'GET' && !id) {
+        const names = [...new Set(db.shifts.slice().reverse().map((x) => x.name))].slice(0, 12);
+        return { current: curShift() ? shiftView(curShift()) : null, list: db.shifts.slice(-20).reverse().map(shiftView), names };
+      }
+      if (method === 'POST' && id === 'start') {
+        const name = String(body.name || '').trim().slice(0, 40);
+        if (!name) throw httpError(400, 'Bitte Namen eingeben');
+        const prev = curShift();
+        if (prev) endShift(prev);
+        const cs = openSession();
+        const sh = { id: uid('sh'), number: db.shifts.length + 1, name, startedAt: new Date().toISOString(), cashStart: cs ? cashSummary(cs).expected : null };
+        db.shifts.push(sh);
+        await save();
+        return { current: shiftView(sh), previous: prev ? shiftView(prev) : null };
+      }
+      if (method === 'POST' && id === 'end') {
+        const sh = curShift();
+        if (!sh) throw httpError(400, 'Keine Schicht aktiv');
+        endShift(sh, body);
+        await save();
+        return shiftView(sh);
       }
     }
 
