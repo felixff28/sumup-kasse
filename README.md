@@ -32,6 +32,11 @@ Zwei Wege, umschaltbar in den Einstellungen:
 - Artikelverwaltung, Terminal koppeln/auswählen/entkoppeln, Akku-/Online-Status
 - Optionaler PIN-Schutz, Demo-Modus ohne SumUp-Konto
 
+## Raspberry Pi per App verwalten, Abrechnung
+- **Einstellungen → Raspberry Pi** (und Chef-App → 🖥 Pi): Version, WLAN, Adresse, Temperatur, Speicher, Sicherungen, Warnungen (Unterspannung, Hitze, alte Sicherung …).
+- **Aktualisieren** per Knopf (Pi braucht Internet), **Neu starten**, **Herunterfahren**. Voraussetzung: einmal `sudo ~/sumup-kasse/pi/update.sh` mit dieser Version.
+- **Abrechnung (PDF):** Umsatz → Event → „Abrechnung für den Kassenwart“ – A4 mit Einnahmen, Pfand, Einkäufen, Ergebnis, Kassenabschlüssen, Artikeln und Unterschriften.
+
 ## Chef-App (Live-Umsatz + Inventur)
 Zweite Android-App `KasseChef.apk` (eigenes Symbol, läuft neben der Kasse): nur Live-Umsatz und Inventur. Beim ersten Start „Server einstellen“ (Adresse des Pi). Im Browser: `…/#chef`.
 

@@ -1,6 +1,7 @@
 // server.js – Kassen-Server ohne externe Abhängigkeiten (Node 20+)
 import http from 'node:http';
-import { readFile, writeFile, rename, mkdir } from 'node:fs/promises';
+import { readFile, writeFile, rename, mkdir, readdir, stat, statfs } from 'node:fs/promises';
+import os from 'node:os';
 import { existsSync, readFileSync } from 'node:fs';
 import { timingSafeEqual } from 'node:crypto';
 import { execFile } from 'node:child_process';
@@ -142,6 +143,86 @@ async function syncTimeFromClient(clientNow) {
   return { ...result, adjusted: ok, serverNow: Date.now() };
 }
 
+// ---------- Raspberry Pi: Status, Update per Knopf, Herunterfahren ----------
+const APP_DIR = path.dirname(fileURLToPath(import.meta.url));
+const readText = (f) => readFile(f, 'utf8').then((x) => x.trim()).catch(() => null);
+async function versionInfo() {
+  try { return JSON.parse(await readFile(path.join(APP_DIR, 'VERSION'), 'utf8')); } catch { return { commit: null }; }
+}
+let latestCache = { at: 0, data: null };
+async function latestVersion(repo) {
+  if (!repo) return null;
+  if (Date.now() - latestCache.at < 10 * 60_000 && latestCache.data) return latestCache.data;
+  try {
+    const r = await fetch(`https://api.github.com/repos/${repo}/commits/main`, { headers: { 'User-Agent': 'sumup-kasse', Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(6000) });
+    if (!r.ok) return null;
+    const j = await r.json();
+    latestCache = { at: Date.now(), data: { commit: j.sha.slice(0, 7), date: j.commit?.committer?.date, message: String(j.commit?.message || '').split('\n')[0].slice(0, 120) } };
+    return latestCache.data;
+  } catch { return null; }
+}
+async function systemStatus() {
+  const v = await versionInfo();
+  const [tempRaw, throttled, ntp, wifiRaw, usb] = await Promise.all([
+    readText('/sys/class/thermal/thermal_zone0/temp'),
+    run('vcgencmd', ['get_throttled']),
+    run('timedatectl', ['show', '-p', 'NTPSynchronized', '--value']),
+    run('nmcli', ['-t', '-f', 'ACTIVE,SSID,SIGNAL', 'device', 'wifi', 'list', '--rescan', 'no']),
+    readText(path.join(DATA_DIR, 'usb-backup.txt')),
+  ]);
+  let disk = null;
+  try { const f = await statfs(DATA_DIR); disk = { total: f.blocks * f.bsize, free: f.bavail * f.bsize }; } catch {}
+  let lastBackup = null;
+  try {
+    const dir = path.join(DATA_DIR, 'backups');
+    const files = (await readdir(dir)).filter((x) => x.startsWith('db-'));
+    for (const f of files) { const m = (await stat(path.join(dir, f))).mtimeMs; if (!lastBackup || m > lastBackup) lastBackup = m; }
+  } catch {}
+  const wifiLine = (wifiRaw || '').split('\n').find((l) => l.startsWith('yes:'));
+  const wifi = wifiLine ? { ssid: wifiLine.split(':').slice(1, -1).join(':'), signal: Number(wifiLine.split(':').pop()) } : null;
+  const ips = Object.entries(os.networkInterfaces()).flatMap(([n, a]) => (a || []).filter((x) => x.family === 'IPv4' && !x.internal).map((x) => ({ iface: n, ip: x.address })));
+  const thr = throttled ? parseInt(throttled.split('=')[1], 16) : null;
+  const temp = tempRaw ? Math.round(Number(tempRaw) / 100) / 10 : null;
+  const latest = await latestVersion(v.repo);
+  const warnings = [];
+  if (thr != null && thr & 0x1) warnings.push('Unterspannung JETZT – Netzteil zu schwach (offizielles Pi-Netzteil verwenden)');
+  else if (thr != null && thr & 0x10000) warnings.push('Seit dem Start gab es Unterspannung – Netzteil/Kabel prüfen');
+  if (temp != null && temp >= 75) warnings.push(`Pi ist sehr warm (${temp} °C) – für Luft sorgen`);
+  if (disk && disk.free / disk.total < 0.1) warnings.push('Speicherkarte fast voll');
+  if (lastBackup && Date.now() - lastBackup > 2 * 3600_000) warnings.push('Letzte Sicherung ist älter als 2 Stunden');
+  if (!wifi && !ips.length) warnings.push('Keine Netzwerkverbindung');
+  if (wifi && wifi.signal < 35) warnings.push(`Schwaches WLAN (${wifi.signal} %)`);
+  return {
+    hostname: os.hostname(), uptime: Math.round(os.uptime()), load: Math.round(os.loadavg()[0] * 100) / 100,
+    mem: { total: os.totalmem(), free: os.freemem() }, disk, temp, throttled: thr, ntp: ntp === 'yes',
+    wifi, ips, lastBackup, usbBackup: usb, node: process.version, version: v, latest,
+    updateAvailable: Boolean(latest && v.commit && latest.commit !== v.commit), warnings,
+  };
+}
+async function updateState() {
+  const log = await readText(path.join(DATA_DIR, 'update.log'));
+  const running = (await run('systemctl', ['is-active', 'sumup-kasse-update'])) === 'active';
+  return { running, log: log ? log.split('\n').slice(-25).join('\n') : '', version: await versionInfo() };
+}
+async function systemRoute(req, pathname) {
+  if (pathname === '/api/system/status' && req.method === 'GET') return systemStatus();
+  if (pathname === '/api/system/update' && req.method === 'GET') return updateState();
+  if (pathname === '/api/system/update' && req.method === 'POST') {
+    const out = await new Promise((resolve) => execFile('sudo', ['-n', path.join(APP_DIR, 'pi/selfupdate.sh')], { timeout: 20000 }, (err, so, se) => resolve({ ok: !err, msg: String(so || se || err?.message || '').trim() })));
+    if (!out.ok) throw Object.assign(new Error(`Update konnte nicht gestartet werden: ${out.msg || 'unbekannter Fehler'} – einmal per ssh „sudo ~/sumup-kasse/pi/update.sh“ ausführen`), { status: 500 });
+    return { started: true, message: out.msg };
+  }
+  if (pathname === '/api/system/power' && req.method === 'POST') {
+    const body = await readBody(req);
+    const action = body.action === 'reboot' ? 'reboot' : body.action === 'poweroff' ? 'poweroff' : null;
+    if (!action) throw Object.assign(new Error('Unbekannte Aktion'), { status: 400 });
+    try { await save(); } catch {}
+    setTimeout(() => execFile('sudo', ['-n', '/usr/bin/systemctl', action], () => {}), 1500);
+    return { ok: true, action };
+  }
+  return null;
+}
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   const { pathname } = url;
@@ -161,6 +242,10 @@ const server = http.createServer(async (req, res) => {
 
     if (pathname.startsWith('/api/')) {
       if (pathname !== '/api/health' && !pinOk(req)) return send(res, 401, { error: 'PIN erforderlich' });
+      if (pathname.startsWith('/api/system/')) {
+        const r = await systemRoute(req, pathname);
+        if (r) return send(res, 200, r);
+      }
       if (pathname === '/api/time' && req.method === 'POST') {
         const body = await readBody(req);
         return send(res, 200, await syncTimeFromClient(Number(body.now)));

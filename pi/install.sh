@@ -42,6 +42,17 @@ mkdir -p "$APP" "$DATA/backups"
 rsync -a --delete --exclude .git --exclude android --exclude data --exclude .env --exclude node_modules "$SRC/" "$APP/"
 chmod +x "$APP/pi/"*.sh
 chown -R root:root "$APP"
+# Version und Download-Ordner merken (für „Update per Knopf“ und die Statusanzeige)
+if [ -d "$SRC/.git" ]; then
+  OWNER=$(stat -c %U "$SRC")
+  COMMIT=$(sudo -u "$OWNER" git -C "$SRC" rev-parse --short HEAD 2>/dev/null || echo "?")
+  CDATE=$(sudo -u "$OWNER" git -C "$SRC" log -1 --format=%cI 2>/dev/null || echo "")
+  REPO=$(sudo -u "$OWNER" git -C "$SRC" remote get-url origin 2>/dev/null | sed -E 's#.*github.com[:/]##; s#\.git$##' || echo "")
+  echo "$SRC" > /etc/sumup-kasse.src
+else
+  COMMIT="?"; CDATE=""; REPO=""
+fi
+printf '{"commit":"%s","date":"%s","repo":"%s","installedAt":"%s"}\n' "$COMMIT" "$CDATE" "$REPO" "$(date -Iseconds)" > "$APP/VERSION"
 # Vorhandene Daten aus einem Testlauf im Projektordner übernehmen
 if [ -f "$SRC/data/db.json" ] && [ ! -f "$DATA/db.json" ]; then
   cp "$SRC/data/db.json" "$DATA/db.json"; echo "    Vorhandene Daten aus $SRC/data übernommen"
@@ -64,7 +75,13 @@ chown root:kasse "$ENVF"
 chmod 640 "$ENVF"
 
 echo "==> Uhrzeit: Pi ohne Internet übernimmt die Uhrzeit vom Kassengerät"
-echo 'kasse ALL=(root) NOPASSWD: /usr/bin/date -s *' > /etc/sudoers.d/sumup-kasse
+cat > /etc/sudoers.d/sumup-kasse <<'SUDO'
+kasse ALL=(root) NOPASSWD: /usr/bin/date -s *
+kasse ALL=(root) NOPASSWD: /opt/sumup-kasse/pi/selfupdate.sh
+kasse ALL=(root) NOPASSWD: /usr/bin/systemctl poweroff, /usr/bin/systemctl reboot
+SUDO
+# Temperatur/Unterspannung auslesen (vcgencmd) braucht die Gruppe video
+usermod -aG video kasse 2>/dev/null || true
 chmod 440 /etc/sudoers.d/sumup-kasse
 visudo -cf /etc/sudoers.d/sumup-kasse >/dev/null
 

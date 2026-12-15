@@ -433,12 +433,39 @@ textarea.input{height:auto;padding:10px 12px;min-height:70px;resize:vertical}
   .cart-bar.hidden{display:none}
 }
 
+#printDoc{display:none}
 @media print{
   body *{visibility:hidden}
   #printArea,#printArea *{visibility:visible}
   #printArea{display:block;position:absolute;left:0;top:0;width:80mm}
   #printArea .receipt{border:0;padding:0}
+  body.print-doc #printArea,body.print-doc #printArea *{visibility:hidden!important;display:none!important}
+  body.print-doc #printDoc{display:block;position:absolute;left:0;top:0;width:100%}
+  body.print-doc #printDoc,body.print-doc #printDoc *{visibility:visible}
+  @page{size:A4;margin:14mm 14mm 16mm}
 }
+.doc{font-family:var(--font);color:#111;background:#fff;font-size:10.5pt;line-height:1.4}
+.doc h1{font-size:18pt;margin:0 0 2pt}
+.doc h2{font-size:12pt;margin:14pt 0 5pt;border-bottom:1.5pt solid #111;padding-bottom:2pt;break-after:avoid}
+.doc .meta{color:#555;font-size:9.5pt}
+.doc table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;break-inside:auto}
+.doc th,.doc td{padding:3pt 5pt;border-bottom:.5pt solid #ccc;text-align:right;vertical-align:top}
+.doc th:first-child,.doc td:first-child{text-align:left}
+.doc th{font-size:9pt;color:#444;border-bottom:1pt solid #888}
+.doc tr.sum td{font-weight:700;border-top:1pt solid #111;border-bottom:0}
+.doc tr.big td{font-size:12pt}
+.doc .two{display:grid;grid-template-columns:1fr 1fr;gap:16pt}
+.doc .sig{display:grid;grid-template-columns:1fr 1fr;gap:30pt;margin-top:36pt}
+.doc .sig div{border-top:.8pt solid #111;padding-top:3pt;font-size:9pt;color:#444}
+.doc .note{font-size:8.5pt;color:#555;margin-top:10pt}
+.pi-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px 14px;font-size:14px}
+.pi-grid .k{color:var(--muted);font-size:12px}
+.pi-grid .v{font-weight:650}
+.pi-warn{background:#f6dcd8;color:var(--danger);border-radius:10px;padding:8px 12px;margin:10px 0 0;font-size:13px;font-weight:600}
+body.dark .pi-warn{background:#3e1f1b;color:#f19a8f}
+.pi-ok{background:#d7efe9;color:var(--accent);border-radius:10px;padding:8px 12px;margin:10px 0 0;font-size:13px;font-weight:600}
+body.dark .pi-ok{background:#173a33;color:#7fd6c4}
+.uplog{font-family:var(--mono);font-size:11px;background:var(--surface-2);border-radius:10px;padding:10px;max-height:220px;overflow:auto;white-space:pre-wrap;margin:10px 0}
 </style>
 </head>
 <body>
@@ -502,6 +529,7 @@ textarea.input{height:auto;padding:10px 12px;min-height:70px;resize:vertical}
             <select class="input" id="evSaved" style="flex:1;min-width:170px;height:40px"><option value="">Gespeicherte Events …</option></select>
             <button class="btn sm" id="evSave">Als Event speichern</button>
           </div>
+          <div class="row" style="margin-top:8px"><button class="btn sm primary" id="evDoc">📄 Abrechnung für den Kassenwart (PDF)</button></div>
           <div class="row" style="margin-top:8px;flex-wrap:wrap">
             <select class="input" id="evCmp" style="flex:1;min-width:170px;height:40px"><option value="">Vergleichen mit …</option></select>
             <button class="btn sm" id="evCsv">CSV-Export</button><button class="btn sm" id="evPrint">Drucken</button>
@@ -626,6 +654,9 @@ textarea.input{height:auto;padding:10px 12px;min-height:70px;resize:vertical}
         </div>
         </div>
 
+        <h2 class="sec">Raspberry Pi</h2>
+        <div class="panel" id="piBody"><p class="hint">Lädt …</p></div>
+
         <h2 class="sec">Darstellung</h2>
         <div class="panel">
           <div class="seg theme-seg" id="themeSeg" style="margin:0"><button data-t="light">Hell</button><button data-t="dark">Dunkel</button><button data-t="auto">Automatisch</button></div>
@@ -727,8 +758,9 @@ textarea.input{height:auto;padding:10px 12px;min-height:70px;resize:vertical}
   <div class="k-grid" id="kGrid"></div>
 </div>
 
+<div id="printDoc"></div>
 <div id="live">
-  <div class="chef-tabs"><div class="seg" id="chefSeg"><button data-c="live" class="on">📈 Umsatz</button><button data-c="inv">📋 Inventur</button></div></div>
+  <div class="chef-tabs"><div class="seg" id="chefSeg" style="grid-template-columns:repeat(3,1fr)"><button data-c="live" class="on">📈 Umsatz</button><button data-c="inv">📋 Inventur</button><button data-c="pi">🖥 Pi</button></div></div>
   <div class="banner" id="chefConn" hidden style="border-radius:10px;margin-bottom:10px;cursor:pointer"></div>
   <div id="chefLive">
     <div class="lv-head"><h1 id="lvTitle">Live-Umsatz</h1><span class="hint num" id="lvTime"></span></div>
@@ -740,6 +772,10 @@ textarea.input{height:auto;padding:10px 12px;min-height:70px;resize:vertical}
     <div id="chefInvState"></div>
     <h2 class="sec">Letzte Inventuren</h2>
     <ul class="list" id="chefInvList"></ul>
+  </div>
+  <div id="chefPi" hidden>
+    <div class="lv-head"><h1>Raspberry Pi</h1></div>
+    <div class="panel" id="chefPiBody" style="margin-top:12px"><p class="hint">Lädt …</p></div>
   </div>
   <div class="lv-foot" id="chefFoot" hidden><button class="btn sm" id="chefServer">Server einstellen</button><button class="btn sm" id="chefTheme">Hell/Dunkel</button></div>
 </div>
@@ -924,6 +960,166 @@ async function initApi() {
   api = localApi();
   if (isApp) { const x = appInfo(); if (x.serverUrl) state.localFallback = x.serverUrl; }
 }
+
+// ---------------- Raspberry Pi: Status, Update per Knopf, Herunterfahren ----------------
+const bytes = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1).replace('.', ',')} GB` : `${Math.round(n / 1e6)} MB`);
+const dur = (s) => { const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60); return d ? `${d} T ${h} h` : h ? `${h} h ${m} min` : `${m} min`; };
+const ago = (ms) => { const m = Math.round((Date.now() - ms) / 60000); return m < 1 ? 'gerade eben' : m < 60 ? `vor ${m} min` : m < 1440 ? `vor ${Math.round(m / 60)} h` : `vor ${Math.round(m / 1440)} Tagen`; };
+async function renderPi(box) {
+  if (!api.remote) { box.innerHTML = '<p class="hint" style="margin:0">Nur verfügbar, wenn dieses Gerät mit dem Raspberry Pi verbunden ist.</p>'; return; }
+  let st;
+  try { st = await api.call('GET', 'api/system/status'); }
+  catch (err) {
+    box.innerHTML = err.offline ? '<p class="hint" style="margin:0">Pi nicht erreichbar.</p>'
+      : `<p class="hint" style="margin:0">Die Pi-Software ist noch zu alt für diese Anzeige. Einmal per ssh aktualisieren:<br><code>cd ~/sumup-kasse && git pull && sudo ./pi/update.sh</code></p>`;
+    return;
+  }
+  const v = st.version || {};
+  const cell = (k, val) => `<div><div class="k">${k}</div><div class="v num">${val}</div></div>`;
+  box.innerHTML = `<div class="pi-grid">
+      ${cell('Version', v.commit ? `${esc(v.commit)}${v.date ? ` · ${new Date(v.date).toLocaleDateString('de-DE')}` : ''}` : 'unbekannt')}
+      ${cell('Neueste Version', st.latest ? `${esc(st.latest.commit)}${st.updateAvailable ? ' <span style="color:var(--accent)">● neu</span>' : ' ✓'}` : '<span class="hint">kein Internet</span>')}
+      ${cell('WLAN', st.wifi ? `${esc(st.wifi.ssid)} · ${st.wifi.signal} %` : (st.ips.some((x) => x.iface.startsWith('eth')) ? 'Kabel' : '–'))}
+      ${cell('Adresse', st.ips.map((x) => esc(x.ip)).join(', ') || '–')}
+      ${cell('Temperatur', st.temp != null ? `${String(st.temp).replace('.', ',')} °C` : '–')}
+      ${cell('Speicherkarte frei', st.disk ? `${bytes(st.disk.free)} von ${bytes(st.disk.total)}` : '–')}
+      ${cell('Läuft seit', dur(st.uptime))}
+      ${cell('Uhrzeit', st.ntp ? 'synchron ✓' : 'vom Kassengerät')}
+      ${cell('Letzte Sicherung', st.lastBackup ? ago(st.lastBackup) : '–')}
+      ${cell('USB-Sicherung', st.usbBackup ? (st.usbBackup.includes(' ok ') ? ago(Date.parse(st.usbBackup.split(' ')[0])) : '<span style="color:var(--danger)">Fehler</span>') : 'kein Stick')}
+    </div>
+    ${st.updateAvailable && st.latest?.message ? `<p class="hint" style="margin:10px 0 0">Neu: ${esc(st.latest.message)}</p>` : ''}
+    ${st.warnings.length ? st.warnings.map((w) => `<div class="pi-warn">⚠ ${esc(w)}</div>`).join('') : '<div class="pi-ok">✓ Alles in Ordnung</div>'}
+    <div class="acts" style="margin-top:12px">
+      <button class="btn sm ${st.updateAvailable ? 'primary' : ''}" data-pi="update">${st.updateAvailable ? 'Jetzt aktualisieren' : 'Aktualisieren'}</button>
+      <button class="btn sm" data-pi="reboot">Neu starten</button>
+      <button class="btn sm danger" data-pi="poweroff">Herunterfahren</button>
+      <button class="btn sm" data-pi="refresh">↻</button>
+    </div>`;
+  box.onclick = async (e) => {
+    const a = e.target.closest('[data-pi]')?.dataset.pi;
+    if (a === 'refresh') return renderPi(box);
+    if (a === 'update') return startPiUpdate();
+    if (a === 'reboot' || a === 'poweroff') return piPower(a);
+  };
+}
+async function startPiUpdate() {
+  if (!(await askConfirm('Kasse jetzt aktualisieren? Der Pi lädt die neue Version aus dem Internet und startet die Kasse neu. Das dauert etwa 1–2 Minuten, in der Zeit bitte nicht kassieren. Eure Daten bleiben erhalten.', 'Aktualisieren'))) return;
+  try { await api.call('POST', 'api/system/update'); }
+  catch (err) { closeSheet(); return toast(err.message, true); }
+  const t0 = Date.now();
+  let token = 0;
+  const draw = (txt, log, done) => openSheet(`<h3>Kasse wird aktualisiert</h3><p class="hint">${txt}</p><div class="uplog" id="upLog">${esc(log || '')}</div>
+    <div class="actions"><button class="btn" data-x="close">${done ? 'Schließen' : 'Im Hintergrund weiter'}</button></div>`);
+  draw('Startet …', '');
+  $('#sheet').onclick = (e) => { if (e.target.closest('[data-x=close]')) { token++; closeSheet(); } };
+  const my = ++token;
+  const poll = async () => {
+    if (my !== token) return;
+    let u = null;
+    try { u = await api.call('GET', 'api/system/update'); } catch {}
+    if (my !== token) return;
+    const log = u?.log || '';
+    if (/ENDE ok/.test(log)) {
+      $('#upLog') && ($('#upLog').textContent = log);
+      $('.sheet h3') && ($('.sheet h3').textContent = 'Fertig ✓');
+      toast('Kasse aktualisiert – lädt neu');
+      return setTimeout(() => location.reload(), 2500);
+    }
+    if (/ENDE fehler|FEHLER/.test(log)) { draw('<b style="color:var(--danger)">Update fehlgeschlagen.</b> Die bisherige Version läuft weiter. Bitte ein Foto vom Protokoll schicken.', log, true); $('#sheet').onclick = (e) => { if (e.target.closest('[data-x=close]')) closeSheet(); }; return; }
+    if (Date.now() - t0 > 6 * 60000) { draw('Dauert ungewöhnlich lange – bitte später „Raspberry Pi“ in den Einstellungen prüfen.', log, true); return; }
+    if ($('#upLog')) { $('#upLog').textContent = log || (u ? '…' : 'Kasse startet neu …'); $('#upLog').scrollTop = 1e9; }
+    setTimeout(poll, 2500);
+  };
+  setTimeout(poll, 1500);
+}
+async function piPower(action) {
+  const off = action === 'poweroff';
+  if (!(await askConfirm(off ? 'Raspberry Pi herunterfahren? Danach ist die Kasse aus, bis der Strom neu eingesteckt wird (Pi 5: Ein-Knopf drücken).' : 'Raspberry Pi neu starten? Die Kasse ist etwa 1 Minute nicht erreichbar.', off ? 'Herunterfahren' : 'Neu starten'))) return;
+  try { await api.call('POST', 'api/system/power', { action }); }
+  catch (err) { closeSheet(); return toast(err.message, true); }
+  openSheet(`<div class="center"><div class="age-ico">${off ? '⏻' : '↻'}</div><h3>${off ? 'Pi fährt herunter' : 'Pi startet neu'}</h3>
+    <p class="hint">${off ? 'Warten, bis die grüne LED nicht mehr flackert (etwa 20 Sekunden). Dann kann der Stecker gezogen werden.' : 'In etwa einer Minute ist die Kasse wieder da. Offline-Verkäufe werden danach automatisch nachgesendet.'}</p>
+    <div class="actions"><button class="btn" data-x="ok">OK</button></div></div>`);
+  $('#sheet').onclick = (e) => { if (e.target.closest('[data-x=ok]')) closeSheet(); };
+}
+
+// ---------------- Abrechnung für den Kassenwart (A4/PDF) ----------------
+function printDoc(html) {
+  $('#printDoc').innerHTML = html;
+  document.body.classList.add('print-doc');
+  if (isApp && AP.print) AP.print(); else { try { window.print(); } catch {} }
+}
+async function openAbrechnung() {
+  if (!evData) return;
+  const r = evData;
+  let purchases = [];
+  try { purchases = await api.call('GET', `api/purchases?from=${r.from}&to=${r.to}`); } catch {}
+  const evName = state.events?.find((e) => e.from === r.from && e.to === r.to)?.name;
+  const d2 = (d) => new Date(d + 'T12:00').toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' });
+  const row = (a, b, cls = '') => `<tr class="${cls}"><td>${a}</td><td>${b}</td></tr>`;
+  const pf = r.profit || { revenue: 0, cost: 0, profit: 0, items: [] };
+  const buy = purchases.reduce((t, x) => t + (x.total || 0), 0);
+  const html = `<div class="doc">
+    <h1>Abrechnung${evName ? ` – ${esc(evName)}` : ''}</h1>
+    <div class="meta">${esc(state.settings.shopName || '')} · Zeitraum ${d2(r.from)}${r.to !== r.from ? ` bis ${d2(r.to)}` : ''} · erstellt am ${new Date().toLocaleString('de-DE')}</div>
+
+    <h2>1. Übersicht</h2>
+    <div class="two"><table>
+      ${row('Umsatz gesamt', eur(r.total), 'sum big')}${row('davon bar', eur(r.cash))}${row('davon Karte (SumUp)', eur(r.card))}${r.tips ? row('darin Trinkgeld', eur(r.tips)) : ''}
+    </table><table>
+      ${row('Verkaufstage', r.salesDays ?? r.days.filter((d) => d.count).length)}${row('Bons', r.count)}${row('Ø Bon', eur(r.average))}${row('Becher ausgegeben / zurück', `${r.cupsIssued} / ${r.cupsReturned}`)}
+    </table></div>
+
+    <h2>2. Einnahmen nach Tagen</h2>
+    <table><tr><th>Tag</th><th>Bons</th><th>Bar</th><th>Karte</th><th>Umsatz</th></tr>
+      ${r.days.map((d) => `<tr><td>${d2(d.date)}</td><td>${d.count}</td><td>${eur(d.cash)}</td><td>${eur(d.card)}</td><td>${eur(d.total)}</td></tr>`).join('')}
+      <tr class="sum"><td>Summe</td><td>${r.count}</td><td>${eur(r.cash)}</td><td>${eur(r.card)}</td><td>${eur(r.total)}</td></tr></table>
+
+    <h2>3. Pfand</h2>
+    <table>${row('Pfand eingenommen', eur(r.depositIn))}${row('Pfand erstattet', '−' + eur(r.depositOut))}${row('Pfand gespendet', `${eur(r.depositDonated)} (${r.donatedCups} Becher)`)}${row('Pfand noch offen (Becher bei Gästen)', eur(r.depositIn - r.depositOut - r.depositDonated), 'sum')}</table>
+
+    <h2>4. Ausgaben (Einkäufe)</h2>
+    ${purchases.length ? `<table><tr><th>Datum</th><th>Einkauf</th><th>Betrag</th></tr>
+      ${purchases.map((x) => `<tr><td>${new Date(x.at).toLocaleDateString('de-DE')}</td><td style="text-align:left">${x.items.map((i) => `${esc(i.name)}${i.packs ? ` ×${i.packs}` : ''}`).slice(0, 8).join(', ')}${x.items.length > 8 ? ' …' : ''}${x.note ? ` – ${esc(x.note)}` : ''}</td><td>${x.total != null ? eur(x.total) : '<i>ohne Preis</i>'}</td></tr>`).join('')}
+      <tr class="sum"><td>Summe</td><td></td><td>${eur(buy)}</td></tr></table>
+      ${r.purchasesMissing ? `<div class="note">${r.purchasesMissing} Einkauf/Einkäufe ohne Preis – Belege bitte nachtragen.</div>` : ''}`
+      : '<p class="meta">Keine Einkäufe in der Kasse gebucht. Belege außerhalb der Kasse bitte gesondert beilegen.</p>'}
+
+    <h2>5. Ergebnis</h2>
+    <table>
+      ${row('Warenumsatz (ohne Pfand und Trinkgeld)', eur(pf.revenue))}
+      ${row('− Einkäufe laut Kasse', '−' + eur(buy))}
+      ${row('= Überschuss', eur(pf.revenue - buy), 'sum big')}
+      ${r.tips ? row('+ Trinkgeld', eur(r.tips)) : ''}
+      ${r.depositDonated ? row('+ Pfandspenden', eur(r.depositDonated)) : ''}
+    </table>
+    ${pf.cost ? `<div class="note">Zum Vergleich nach Rezepten: Wareneinsatz der verkauften Getränke ${eur(pf.cost)}, Rohgewinn ${eur(pf.profit)}${pf.margin != null ? ` (${pf.margin} %)` : ''}. Der Unterschied zum Überschuss ist Restware im Lager bzw. Schwund.</div>` : ''}
+    ${r.helperQty || r.voucherQty || r.lossesValue ? `<div class="note">Nicht im Umsatz: ${r.helperQty ? `${r.helperQty} Helfergetränke (Wert ${eur(r.helperValue)})` : ''}${r.voucherQty ? ` · ${r.voucherQty} Wertmarken (${eur(r.voucherValue)})` : ''}${r.lossesValue ? ` · Bruch & Verluste ${eur(r.lossesValue)}` : ''}.</div>` : ''}
+
+    <h2>6. Kassenabschlüsse</h2>
+    ${r.closings.length ? `<table><tr><th>Kasse</th><th>Geschlossen</th><th>Soll</th><th>Gezählt</th><th>Differenz</th></tr>
+      ${r.closings.map((c) => `<tr><td>Nr. ${c.number}</td><td>${new Date(c.closedAt).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</td><td>${eur(c.expected)}</td><td>${eur(c.counted)}</td><td>${fmtDiff(c.difference)}</td></tr>`).join('')}
+      <tr class="sum"><td>Summe Differenzen</td><td></td><td></td><td></td><td>${fmtDiff(r.closingsDifference)}</td></tr></table>` : '<p class="meta">Keine Kassenabschlüsse im Zeitraum.</p>'}
+
+    <h2>7. Verkaufte Artikel</h2>
+    <table><tr><th>Artikel</th><th>Stück</th><th>Umsatz</th></tr>
+      ${r.top.slice(0, 20).map((t) => `<tr><td>${esc(t.name)}</td><td>${t.qty}</td><td>${eur(t.gross)}</td></tr>`).join('')}</table>
+    ${r.top.length > 20 ? `<div class="note">… und ${r.top.length - 20} weitere Artikel (vollständig im CSV-Export).</div>` : ''}
+
+    ${noVat() ? `<div class="note">${esc(state.settings.vatNote || 'Gemäß § 19 UStG wird keine Umsatzsteuer berechnet.')}</div>` : ''}
+    <div class="sig"><div>Ort, Datum · Kassenwart/in</div><div>Ort, Datum · Vorstand (geprüft)</div></div>
+  </div>`;
+  openSheet(`<h3>Abrechnung${evName ? ` – ${esc(evName)}` : ''}</h3>
+    <p class="hint">A4-Bericht für den Kassenwart: Einnahmen, Pfand, Einkäufe, Ergebnis, Kassenabschlüsse, Artikel und Unterschriften. Beim Drucken „Als PDF speichern“ wählen.</p>
+    <div class="actions two"><button class="btn" data-x="cancel">Abbrechen</button><button class="btn primary" data-x="ok">PDF / Drucken</button></div>`);
+  $('#sheet').onclick = (e) => {
+    const x = e.target.closest('[data-x]')?.dataset.x;
+    if (x === 'cancel') closeSheet();
+    if (x === 'ok') { closeSheet(); printDoc(html); }
+  };
+}
+$('#evDoc').onclick = () => openAbrechnung();
 
 // ---------------- Darstellung (hell/dunkel) ----------------
 const darkMq = window.matchMedia ? matchMedia('(prefers-color-scheme: dark)') : null;
@@ -1812,6 +2008,7 @@ function btPrintLines(lines) {
   toast('Wird gedruckt …');
 }
 function printNow() {
+  document.body.classList.remove('print-doc');
   const pr = printerInfo();
   const root = $('#printArea .receipt');
   if (pr && root) return btPrintLines(receiptLines(root, pr.cols || 32));
@@ -3217,6 +3414,7 @@ async function loadSettings() {
   $('#tipPrompt').checked = Boolean(state.settings.tipPrompt);
   $('#ageCheck').checked = state.settings.ageCheck !== false;
   $('#lvUrl').value = location.origin + location.pathname + '#live';
+  renderPi($('#piBody'));
   $('#kDemoHint').hidden = !api.demo;
   $('#setNoVat').checked = noVat();
   $('#setVatNote').value = state.settings.vatNote || '';
@@ -3582,6 +3780,8 @@ function showChefTab(t) {
   $$('#chefSeg button').forEach((b) => b.classList.toggle('on', b.dataset.c === t));
   $('#chefLive').hidden = t !== 'live';
   $('#chefInv').hidden = t !== 'inv';
+  $('#chefPi').hidden = t !== 'pi';
+  if (t === 'pi') renderPi($('#chefPiBody'));
   $('#chefFoot').style.display = isApp ? '' : 'none';
   const local = isApp && !api.remote;
   $('#chefConn').hidden = !local;

@@ -621,8 +621,8 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
         return m;
       }, {})).sort((a, b) => ((a.hour + 18) % 24) - ((b.hour + 18) % 24)),
       salesDays: reps.filter((r) => r.count > 0).length,
-      purchasesTotal: db.purchases.filter((x) => inRange(x.at)).reduce((t, x) => t + (x.total || 0), 0),
-      purchasesMissing: db.purchases.filter((x) => inRange(x.at) && x.total == null).length,
+      purchasesTotal: db.purchases.filter((x) => !x.undoneAt && inRange(x.at)).reduce((t, x) => t + (x.total || 0), 0),
+      purchasesMissing: db.purchases.filter((x) => !x.undoneAt && inRange(x.at) && x.total == null).length,
       lossesValue: db.losses.filter((x) => inRange(x.at)).reduce((t, x) => t + (x.value || 0), 0),
     };
   }
@@ -1053,7 +1053,13 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
     }
     // ---------- Nachkäufe ----------
     if (res === 'purchases') {
-      if (method === 'GET' && !id) return db.purchases.slice(-30).reverse();
+      if (method === 'GET' && !id) {
+        if (query.from && query.to) {
+          const [f, t] = query.from <= query.to ? [query.from, query.to] : [query.to, query.from];
+          return db.purchases.filter((x) => !x.undoneAt && (() => { const k = dayKey(x.at, tz); return k >= f && k <= t; })());
+        }
+        return db.purchases.slice(-30).reverse();
+      }
       // Rückgängig: Mengen wieder vom Bestand abziehen
       if (method === 'DELETE' && id) {
         const pu = db.purchases.find((x) => x.id === id);
