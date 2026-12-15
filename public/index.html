@@ -3539,8 +3539,10 @@ $('#kBack').onclick = () => { history.replaceState(null, '', location.pathname);
 $('#kOpen').onclick = () => { location.hash = 'bar'; };
 // ---------------- Live-Umsatz (#live) ----------------
 const live = { timer: null };
-const isLive = () => location.hash === '#live' || location.hash === '#chef';
-const isChef = () => location.hash === '#chef';
+const isLive = () => location.hash === '#live' || location.hash === '#chef' || (isApp && /\.chef$/.test(appInfo().packageName || ''));
+// Die Chef-App (Paket …kasse.chef) zeigt immer nur Live-Umsatz + Inventur, egal welche Adresse geladen wurde
+const CHEF_APP = isApp && /\.chef$/.test(appInfo().packageName || '');
+const isChef = () => CHEF_APP || location.hash === '#chef';
 let chefTab = lsGet('pos-chef-tab') || 'live';
 async function loadLive() {
   try {
