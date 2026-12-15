@@ -32,9 +32,8 @@ Zwei Wege, umschaltbar in den Einstellungen:
 - Artikelverwaltung, Terminal koppeln/auswählen/entkoppeln, Akku-/Online-Status
 - Optionaler PIN-Schutz, Demo-Modus ohne SumUp-Konto
 
-## Gewinn je Cocktail, Schichten
+## Gewinn je Cocktail
 - **Gewinn:** Einkaufspreis je Gebinde bei den Zutaten eintragen → Artikel zeigen Wareneinsatz und Marge; Tages- und Event-Bericht zeigen Warenumsatz, Wareneinsatz, Rohgewinn je Artikel sowie Einkäufe und Bruch im Zeitraum.
-- **Schichten:** Einstellungen → „Schichten nutzen“. Name vor dem ersten Verkauf, Wechsel über 👤 oben; Übergabe optional mit Zählung, Schichtbericht druckbar. Bons, Kassenöffnung und Berichte zeigen den Kassierer.
 
 ## Live-Umsatz, Einkaufsvorschlag, Jugendschutz, Offline, USB-Backup
 - **Live-Umsatz:** `…/#live` auf dem Handy (nur lesen; mit Kassen-PIN geschützt, wenn eine gesetzt ist).
