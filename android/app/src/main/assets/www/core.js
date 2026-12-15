@@ -142,7 +142,15 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
   db.events ||= [];
   db.cupCounts ||= [];
   db.invDraft ||= null;
-  db.settings.areas ||= ['Bar', 'Lager'];
+  db.settings.areas ||= ['Lager'];
+  // Inventur nur im Lager: unveränderte alte Voreinstellung „Bar, Lager“ einmalig umstellen
+  if (!db.settings.areasMigrated) {
+    if (JSON.stringify(db.settings.areas) === '["Bar","Lager"]') {
+      db.settings.areas = ['Lager'];
+      for (const g of db.ingredients || []) if (g.areas) { g.areas = g.areas.filter((x) => x === 'Lager'); if (!g.areas.length) g.areas = null; }
+    }
+    db.settings.areasMigrated = true;
+  }
   db.settings.happyHour ||= { enabled: false, from: '17:00', to: '19:00' };
   db.settings.voucher ||= { mode: 'drink', value: 300 };
   if (db.settings.tipPrompt === undefined) db.settings.tipPrompt = false;
