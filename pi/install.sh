@@ -122,16 +122,24 @@ UNIT
 mkdir -p /mnt/kasse-usb
 KUID=$(id -u kasse); KGID=$(id -g kasse)
 FSTAB_LINE="LABEL=KASSE /mnt/kasse-usb auto noauto,nofail,x-systemd.automount,x-systemd.idle-timeout=60,x-systemd.device-timeout=3s,uid=$KUID,gid=$KGID,umask=007,flush 0 0"
+[ -f /etc/fstab.vor-kasse ] || cp /etc/fstab /etc/fstab.vor-kasse
 grep -v '/mnt/kasse-usb' /etc/fstab > /etc/fstab.kasse-tmp || true
 echo "$FSTAB_LINE" >> /etc/fstab.kasse-tmp
-cat /etc/fstab.kasse-tmp > /etc/fstab && rm -f /etc/fstab.kasse-tmp
+# nur übernehmen, wenn die neue fstab gültig ist – sonst bleibt die alte unverändert
+if ! command -v findmnt >/dev/null || findmnt --verify --tab-file /etc/fstab.kasse-tmp >/dev/null 2>&1; then
+  cat /etc/fstab.kasse-tmp > /etc/fstab
+else
+  echo "Hinweis: USB-Stick-Eintrag nicht übernommen (fstab-Prüfung fehlgeschlagen)"
+fi
+rm -f /etc/fstab.kasse-tmp
 cat > /etc/udev/rules.d/99-kasse-usb.rules <<'RULE'
 ACTION=="add", SUBSYSTEM=="block", ENV{ID_FS_LABEL}=="KASSE", TAG+="systemd", ENV{SYSTEMD_WANTS}+="sumup-kasse-backup.service"
 RULE
 udevadm control --reload-rules 2>/dev/null || true
 
 systemctl daemon-reload
-systemctl restart remote-fs.target local-fs.target 2>/dev/null || true
+# nur die Automount-Einheit des Sticks starten (keine System-Ziele neu starten)
+systemctl start "$(systemd-escape -p --suffix=automount /mnt/kasse-usb)" 2>/dev/null || true
 systemctl enable --now sumup-kasse.service sumup-kasse-backup.timer >/dev/null
 systemctl restart sumup-kasse.service
 
