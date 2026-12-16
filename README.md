@@ -32,6 +32,10 @@ Zwei Wege, umschaltbar in den Einstellungen:
 - Artikelverwaltung, Terminal koppeln/auswählen/entkoppeln, Akku-/Online-Status
 - Optionaler PIN-Schutz, Demo-Modus ohne SumUp-Konto
 
+## Kurzanleitung, Sicherungen wiederherstellen
+- **Kurzanleitung für Helfer:** Einstellungen → Generalprobe → „📄 Kurzanleitung“ – eine A4-Seite, automatisch aus euren Einstellungen (Pfand, Helfergetränke, Stempelkarte, Happy Hour, Preise), mit Ansprechpartner.
+- **Sicherungen:** Einstellungen → Raspberry Pi → „Sicherungen …“ – Sicherungen von SD-Karte und USB-Stick ansehen (Bons, Umsatz, letzter Verkauf) und zurückspielen. Der aktuelle Stand wird vorher automatisch gesichert („vor-wiederherstellung“).
+
 ## Generalprobe, Wechselgeld-Planer, Stempelkarte
 - **Generalprobe:** Einstellungen (oder Chef-App → 🖥 Pi) → „Generalprobe starten“: Pi, Version, WLAN, Uhrzeit, Sicherungen, SumUp/Kartenleser, Drucker (Testdruck), Bar-Display/Preistafel online, Kasse, Zutaten, Becher.
 - **Wechselgeld-Planer:** Kasse (geschlossen) → „🪙 Wechselgeld-Planer“: Münzen/Scheine aus dem Rückgeld des letzten Verkaufstags (sonst aus den Preisen), in Rollen; übernehmen oder für die Bank drucken.

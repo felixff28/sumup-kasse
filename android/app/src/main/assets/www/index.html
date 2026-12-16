@@ -465,6 +465,15 @@ textarea.input{height:auto;padding:10px 12px;min-height:70px;resize:vertical}
 body.dark .pi-warn{background:#3e1f1b;color:#f19a8f}
 .pi-ok{background:#d7efe9;color:var(--accent);border-radius:10px;padding:8px 12px;margin:10px 0 0;font-size:13px;font-weight:600}
 body.dark .pi-ok{background:#173a33;color:#7fd6c4}
+.doc.guide h2{margin-top:10pt}
+.doc.guide ol,.doc.guide ul{margin:3pt 0 3pt 16pt;padding:0}
+.doc.guide li{margin:2pt 0}
+.doc.guide .cols{columns:2;column-gap:14pt}
+.doc.guide .box{border:1pt solid #111;border-radius:4pt;padding:5pt 8pt;margin:6pt 0;break-inside:avoid}
+.doc.guide .pl{display:flex;justify-content:space-between;border-bottom:.4pt dotted #999;font-size:9.5pt}
+.guide-view{background:#fff;color:#111;border-radius:12px;padding:14px;max-height:55vh;overflow:auto;margin:8px 0}
+.bk-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--line);cursor:pointer}
+.bk-row .s{font-size:12px;color:var(--muted)}
 .gp-row{display:grid;grid-template-columns:28px 1fr;gap:8px;padding:9px 0;border-top:1px solid var(--line);align-items:start}
 .gp-row .ic{font-size:18px;line-height:1.2}
 .gp-row .t{font-weight:650}
@@ -685,6 +694,7 @@ body.dark .pi-ok{background:#173a33;color:#7fd6c4}
         <div class="panel">
           <p class="hint" style="margin-top:0">Vor dem Fest (z. B. am Vorabend): prüft Pi, Software, WLAN, Uhrzeit, Sicherungen, SumUp, Kartenleser, Bondrucker, Bar-Display, Preistafel, Kasse und Bestände.</p>
           <button class="btn primary" id="gpStart" style="width:100%">✓ Generalprobe starten</button>
+          <button class="btn" id="guideStart" style="width:100%;margin-top:8px">📄 Kurzanleitung für Helfer</button>
         </div>
 
         <h2 class="sec">Stempelkarte</h2>
@@ -1041,6 +1051,7 @@ async function renderPi(box) {
     ${st.warnings.length ? st.warnings.map((w) => `<div class="pi-warn">⚠ ${esc(w)}</div>`).join('') : '<div class="pi-ok">✓ Alles in Ordnung</div>'}
     <div class="acts" style="margin-top:12px">
       <button class="btn sm ${st.updateAvailable ? 'primary' : ''}" data-pi="update">${st.updateAvailable ? 'Jetzt aktualisieren' : 'Aktualisieren'}</button>
+      <button class="btn sm" data-pi="backups">Sicherungen …</button>
       <button class="btn sm" data-pi="reboot">Neu starten</button>
       <button class="btn sm danger" data-pi="poweroff">Herunterfahren</button>
       <button class="btn sm" data-pi="refresh">↻</button>
@@ -1049,6 +1060,7 @@ async function renderPi(box) {
     const a = e.target.closest('[data-pi]')?.dataset.pi;
     if (a === 'refresh') return renderPi(box);
     if (a === 'update') return startPiUpdate();
+    if (a === 'backups') return openBackups();
     if (a === 'reboot' || a === 'poweroff') return piPower(a);
   };
 }
@@ -1452,6 +1464,117 @@ async function openChangePlanner() {
     };
   };
   draw();
+}
+
+// ---------------- Kurzanleitung für Helfer ----------------
+function guideHtml() {
+  const S = state.settings, dep = depTypes()[0], hh = S.happyHour, vc = voucherCfg(S), lc = S.loyalty;
+  const act = state.products.filter((p) => p.active !== false);
+  const bar = act.some((p) => p.kitchen);
+  const cats = [...new Set(act.map((p) => p.category || 'Sonstiges'))];
+  const li = (x) => (x ? `<li>${x}</li>` : '');
+  return `<div class="doc guide">
+    <h1>Kurzanleitung Kasse</h1>
+    <div class="meta">${esc(S.shopName || '')}${S.helpContact ? ` · Bei Fragen: <b>${esc(S.helpContact)}</b>` : ''}</div>
+    <div class="cols">
+    <h2>1. Kassieren</h2>
+    <ol>
+      <li>Getränke antippen – jedes Tippen = 1 Stück. Im Bon mit − / + korrigieren.</li>
+      ${dep ? `<li>Das Pfand (${eur(dep.amount)} je ${esc(dep.name === 'Pfand' ? 'Becher' : dep.name)}) rechnet die Kasse automatisch dazu.</li>` : ''}
+      <li><b>Bar:</b> „Bar“ → gegebenen Betrag antippen → <b>Rückgeld</b> steht groß da → „Kassieren“.${S.tipPrompt !== undefined ? ' „Stimmt so“ bucht den Rest als Trinkgeld.' : ''}</li>
+      <li><b>Karte:</b> „Karte“ → Gast hält die Karte an den Kartenleser → warten bis „Karte bezahlt“. Klappt es nicht: „Nochmal“ oder bar.</li>
+      ${li('Teil bar, Rest Karte: im Bar-Fenster den bar gezahlten Betrag eintragen → „Rest mit Karte“.')}
+      ${S.ageCheck !== false ? '<li><b>Jugendschutz:</b> Fragt die Kasse „Alter geprüft?“, im Zweifel Ausweis zeigen lassen. Cocktails mit Schnaps erst ab 18!</li>' : ''}
+    </ol>
+    ${dep ? `<h2>2. Pfand</h2><ul>
+      <li><b>Becher zurück:</b> letzte Kachel „${esc(depositLabel(dep, true))}“ antippen (je Becher einmal) → Kasse zahlt ${eur(dep.amount)} je Becher aus.</li>
+      <li><b>Pfand spenden:</b> Im Bon bei der Becher-Rückgabe „♥ spenden“ antippen – das Geld bleibt beim Verein.</li>
+      <li><b>Glas kaputt?</b> Umsatz → Becher → „Glasbruch buchen“ (bei Gästen oder am Stand).</li></ul>` : ''}
+    <h2>${dep ? 3 : 2}. Besondere Fälle</h2><ul>
+      <li><b>Helfergetränk:</b> Getränk in den Bon, dann „👤 Helfergetränk“ → +. Gratis${dep ? ' und ohne Pfand – Glas einfach zurückstellen, nicht als Pfand zurück buchen' : ''}.</li>
+      ${vc.mode !== 'off' ? `<li><b>Wertmarke:</b> „🎟 Wertmarke“ → ${vc.mode === 'value' ? `je Marke ${eur(vc.value)} abziehen` : '1 Marke = 1 Getränk gratis'}${dep ? ', Pfand normal' : ''}. Marke einbehalten!</li>` : ''}
+      ${lc?.enabled ? `<li><b>Stempelkarte:</b> Nach dem Bezahlen zeigt die Kasse „Stempel geben: X“ → auf die Papierkarte stempeln. Volle Karte (${lc.stamps} Stempel): „⭐ Stempelkarte“ → Getränk gratis, Karte einsammeln. Digitale Karte: QR-Code scannen.</li>` : ''}
+      ${hh?.enabled ? `<li><b>Happy Hour</b> ${esc(hh.from)}–${esc(hh.to)} Uhr: Preise ändern sich automatisch.</li>` : ''}
+      ${bar ? '<li><b>Abholnummer:</b> Bestellungen gehen automatisch an die Bar. Dem Gast die große Nummer sagen.</li>' : ''}
+      <li><b>Falsch gebucht?</b> Bon noch offen: mit − entfernen. Schon bezahlt: Chef holen (Umsatz → Bon → Stornieren).</li></ul>
+    <h2>${dep ? 4 : 3}. Wenn etwas nicht klappt</h2><ul>
+      <li><b>„📴 Offline – nur Barzahlung“:</b> Einfach bar weiter kassieren – die Kasse sendet alles nach, sobald der Server wieder da ist.</li>
+      <li><b>Karte geht nicht:</b> Kartenleser an? Bluetooth an? Sonst bar kassieren.</li>
+      <li><b>Drucker druckt nicht:</b> Papier? Eingeschaltet? Kein Problem – der Verkauf ist trotzdem gebucht.</li>
+      <li><b>App hängt:</b> App schließen und neu öffnen – es geht nichts verloren.</li>
+      ${S.helpContact ? `<li><b>Immer:</b> ${esc(S.helpContact)} anrufen.</li>` : ''}</ul>
+    <h2>Preise</h2>
+    ${cats.map((c) => `<div style="break-inside:avoid;margin-bottom:4pt"><b style="font-size:9pt">${esc(c)}</b>${act.filter((p) => (p.category || 'Sonstiges') === c).map((p) => `<div class="pl"><span>${esc(p.name)}</span><span>${eur(p.price)}${Number.isFinite(p.hhPrice) && p.hhPrice !== null && hh?.enabled ? ` (HH ${eur(p.hhPrice)})` : ''}</span></div>`).join('')}</div>`).join('')}
+    ${dep ? `<div class="note">Alle Getränkepreise zzgl. ${eur(dep.amount)} Pfand.</div>` : ''}
+    </div>
+  </div>`;
+}
+function openGuide() {
+  openSheet(`<h3>📄 Kurzanleitung für Helfer</h3>
+    <p class="hint" style="margin-top:0">Wird automatisch aus euren Einstellungen erstellt (Pfand, Helfergetränke, Stempelkarte, Happy Hour …). Ausdrucken und an die Kasse kleben.</p>
+    <label class="f"><span>Ansprechpartner bei Problemen (Name, Telefon)</span><input class="input" id="guideContact" maxlength="120" value="${esc(state.settings.helpContact || '')}" placeholder="z. B. Felix 0151 …"></label>
+    <div class="guide-view" id="guideView">${guideHtml()}</div>
+    <div class="actions two"><button class="btn" data-x="close">Schließen</button><button class="btn primary" data-x="print">Drucken / PDF</button></div>`);
+  $('#guideContact').onchange = async (e) => {
+    try { state.settings = await api.call('PUT', 'api/settings', { helpContact: e.target.value }); $('#guideView').innerHTML = guideHtml(); } catch (err) { toast(err.message, true); }
+  };
+  $('#sheet').onclick = (e) => {
+    const x = e.target.closest('[data-x]')?.dataset.x;
+    if (x === 'close') closeSheet();
+    if (x === 'print') { closeSheet(); printDoc(guideHtml()); }
+  };
+}
+$('#guideStart').onclick = () => openGuide();
+
+// ---------------- Sicherungen wiederherstellen ----------------
+async function openBackups() {
+  let r;
+  try { r = await api.call('GET', 'api/system/backups'); } catch (err) { return toast(err.offline ? 'Pi nicht erreichbar' : 'Diese Funktion braucht eine neuere Pi-Version (einmal aktualisieren)', true); }
+  const sumTxt = (x) => `${x.orders} Bons · ${eur(x.revenue)}${x.lastSale ? ` · letzter Verkauf ${new Date(x.lastSale).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}` : ''}`;
+  const draw = () => openSheet(`<h3>Sicherungen</h3>
+    <div class="lc-box"><b>Aktueller Stand</b><div class="hint num">${sumTxt(r.current)}</div></div>
+    <p class="hint">Antippen zum Ansehen. Vor dem Zurückspielen wird der aktuelle Stand automatisch gesichert – man kann also immer zurück.</p>
+    <div>${r.list.length ? r.list.map((b) => `<div class="bk-row" data-src="${esc(b.src)}" data-name="${esc(b.name)}"><div><div class="num"><b>${new Date(b.mtime).toLocaleString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</b>${/vor-wiederherstellung/.test(b.name) ? ' <span class="hint">(vor Wiederherstellung)</span>' : ''}</div>
+      <div class="s">${esc(b.label)} · ${Math.max(1, Math.round(b.size / 1024))} KB</div></div><span class="hint">›</span></div>`).join('') : '<p class="hint">Noch keine Sicherungen.</p>'}</div>
+    <div class="actions"><button class="btn" data-x="close">Schließen</button></div>`);
+  draw();
+  $('#sheet').onclick = async (e) => {
+    if (e.target.closest('[data-x=close]')) return closeSheet();
+    const row = e.target.closest('.bk-row');
+    if (!row) return;
+    const { src, name } = row.dataset;
+    let pv;
+    try { pv = await api.call('POST', 'api/system/backups/preview', { src, name }); } catch (err) { return toast(err.message, true); }
+    openSheet(`<h3>Sicherung ansehen</h3>
+      <div class="brk num">
+        <div><span>Datei</span><span style="font-size:12px">${esc(name)} (${src === 'usb' ? 'USB-Stick' : 'SD-Karte'})</span></div>
+        <div><span>Bons (bezahlt)</span><span>${pv.orders} <span class="hint">(jetzt ${r.current.orders})</span></span></div>
+        <div><span>Umsatz gesamt</span><span>${eur(pv.revenue)} <span class="hint">(jetzt ${eur(r.current.revenue)})</span></span></div>
+        <div><span>Letzter Verkauf</span><span>${pv.lastSale ? new Date(pv.lastSale).toLocaleString('de-DE') : '–'}</span></div>
+        <div><span>Artikel / Zutaten</span><span>${pv.products} / ${pv.ingredients}</span></div>
+        <div><span>Kassenabschlüsse</span><span>${pv.closings}${pv.cashOpen ? ' · Kasse offen' : ''}</span></div>
+      </div>
+      ${pv.orders < r.current.orders ? `<div class="pi-warn">⚠ Diese Sicherung ist älter: ${r.current.orders - pv.orders} Bons von danach wären weg (sie bleiben aber in der automatischen Sicherung „vor Wiederherstellung“).</div>` : ''}
+      <div class="actions two"><button class="btn" data-x="back">Zurück</button><button class="btn danger" data-x="restore">Wiederherstellen</button></div>`);
+    $('#sheet').onclick = async (ev) => {
+      const x = ev.target.closest('[data-x]')?.dataset.x;
+      if (x === 'back') return openBackups();
+      if (x !== 'restore') return;
+      if (!(await askConfirm(`Wirklich auf diese Sicherung zurücksetzen? Alle Geräte sehen danach diesen Stand. Der aktuelle Stand wird vorher gesichert.`, 'Wiederherstellen'))) return;
+      try {
+        const res = await api.call('POST', 'api/system/backups/restore', { src, name });
+        openSheet(`<div class="center"><div class="age-ico">↺</div><h3>Wird wiederhergestellt …</h3><p class="hint">Die Kasse startet neu (ca. 10 Sekunden). Der vorherige Stand liegt als „${esc(res.savedCurrentAs)}“ bei den Sicherungen.</p></div>`);
+        const t0 = Date.now();
+        const wait = async () => {
+          await new Promise((ok) => setTimeout(ok, 2500));
+          try { await api.call('GET', 'api/health'); toast('Sicherung wiederhergestellt'); return location.reload(); } catch {}
+          if (Date.now() - t0 < 90000) return wait();
+          closeSheet(); toast('Kasse antwortet noch nicht – bitte gleich neu laden', true);
+        };
+        wait();
+      } catch (err) { closeSheet(); toast(err.message, true); }
+    };
+  };
 }
 
 // ---------------- Absturzbericht der Android-App ----------------

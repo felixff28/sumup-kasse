@@ -41,8 +41,10 @@ const db = existsSync(DB_FILE) ? JSON.parse(readFileSync(DB_FILE, 'utf8')) : see
 if (env.CURRENCY) db.settings.currency = env.CURRENCY;
 if (['switch', 'cloud'].includes(env.SUMUP_CARD_MODE)) db.settings.cardMode = env.SUMUP_CARD_MODE;
 let writing = Promise.resolve();
+let restoring = false; // während einer Wiederherstellung nichts mehr speichern
 const save = () =>
   (writing = writing.then(async () => {
+    if (restoring) return;
     const tmp = `${DB_FILE}.tmp`;
     await writeFile(tmp, JSON.stringify(db, null, 1));
     await rename(tmp, DB_FILE);
@@ -204,7 +206,65 @@ async function updateState() {
   const running = (await run('systemctl', ['is-active', 'sumup-kasse-update'])) === 'active';
   return { running, log: log ? log.split('\n').slice(-25).join('\n') : '', version: await versionInfo() };
 }
+// ---------- Sicherungen auflisten, ansehen, wiederherstellen ----------
+const BACKUP_SOURCES = () => [
+  { src: 'sd', label: 'SD-Karte', dir: path.join(DATA_DIR, 'backups') },
+  { src: 'usb', label: 'USB-Stick', dir: '/mnt/kasse-usb/KASSE-BACKUP' },
+];
+async function listBackups() {
+  const out = [];
+  for (const b of BACKUP_SOURCES()) {
+    let files = [];
+    try { files = await readdir(b.dir); } catch { continue; }
+    for (const f of files) {
+      if (!/^db-[\w.-]+\.json$/.test(f)) continue;
+      try { const st = await stat(path.join(b.dir, f)); out.push({ name: f, src: b.src, label: b.label, size: st.size, mtime: st.mtimeMs }); } catch {}
+    }
+  }
+  return out.sort((a, b) => b.mtime - a.mtime).slice(0, 120);
+}
+function backupPath(src, name) {
+  const b = BACKUP_SOURCES().find((x) => x.src === src);
+  if (!b || !/^db-[\w.-]+\.json$/.test(String(name || ''))) throw Object.assign(new Error('Ungültige Sicherung'), { status: 400 });
+  return path.join(b.dir, name);
+}
+function summarize(d) {
+  const paid = (d.orders || []).filter((o) => o.status === 'paid');
+  const last = paid.reduce((m, o) => (!m || (o.paidAt || o.createdAt) > m ? o.paidAt || o.createdAt : m), null);
+  return { shopName: d.settings?.shopName || '', orders: paid.length, revenue: paid.reduce((t, o) => t + (o.total || 0), 0), lastSale: last,
+    products: (d.products || []).length, ingredients: (d.ingredients || []).length, cashOpen: (d.cashSessions || []).some((c) => !c.closedAt),
+    closings: (d.cashSessions || []).filter((c) => c.closedAt).length };
+}
+async function readBackup(src, name) {
+  const d = JSON.parse(await readFile(backupPath(src, name), 'utf8'));
+  if (!d || !Array.isArray(d.orders) || !Array.isArray(d.products) || !d.settings) throw Object.assign(new Error('Die Datei ist keine gültige Kassen-Sicherung'), { status: 400 });
+  return d;
+}
+
 async function systemRoute(req, pathname) {
+  if (pathname === '/api/system/backups' && req.method === 'GET') return { current: summarize(db), list: await listBackups() };
+  if (pathname === '/api/system/backups/preview' && req.method === 'POST') {
+    const b = await readBody(req);
+    return summarize(await readBackup(b.src, b.name));
+  }
+  if (pathname === '/api/system/backups/restore' && req.method === 'POST') {
+    const b = await readBody(req);
+    const d = await readBackup(b.src, b.name);
+    await writing; // laufendes Speichern abwarten
+    // aktuellen Stand vorher sichern, damit man zurück kann
+    const n = new Date(), z = (x) => String(x).padStart(2, '0');
+    const stamp = `${n.getFullYear()}-${z(n.getMonth() + 1)}-${z(n.getDate())}_${z(n.getHours())}${z(n.getMinutes())}${z(n.getSeconds())}`;
+    await mkdir(path.join(DATA_DIR, 'backups'), { recursive: true });
+    await writeFile(path.join(DATA_DIR, 'backups', `db-vor-wiederherstellung-${stamp}.json`), JSON.stringify(db, null, 1));
+    restoring = true;
+    const tmp = `${DB_FILE}.tmp`;
+    await writeFile(tmp, JSON.stringify(d, null, 1));
+    await rename(tmp, DB_FILE);
+    console.log(`Sicherung ${b.src}/${b.name} wiederhergestellt – Neustart`);
+    // Neustart, damit alles sauber aus der Datei geladen wird (systemd startet die Kasse neu)
+    setTimeout(() => process.exit(0), 800);
+    return { ok: true, restored: b.name, savedCurrentAs: `db-vor-wiederherstellung-${stamp}.json` };
+  }
   if (pathname === '/api/system/status' && req.method === 'GET') return systemStatus();
   if (pathname === '/api/system/update' && req.method === 'GET') return updateState();
   if (pathname === '/api/system/update' && req.method === 'POST') {

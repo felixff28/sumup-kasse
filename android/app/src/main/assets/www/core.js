@@ -780,6 +780,7 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
         }
         if (body.tipPrompt !== undefined) db.settings.tipPrompt = Boolean(body.tipPrompt);
         if (body.ageCheck !== undefined) db.settings.ageCheck = Boolean(body.ageCheck);
+        if (body.helpContact !== undefined) db.settings.helpContact = String(body.helpContact || '').trim().slice(0, 120);
         if (body.loyalty) {
           const cur = db.settings.loyalty, b = body.loyalty;
           const n = Math.round(Number(b.stamps));
