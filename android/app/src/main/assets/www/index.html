@@ -1132,6 +1132,25 @@ async function openAbrechnung() {
 }
 $('#evDoc').onclick = () => openAbrechnung();
 
+// ---------------- Absturzbericht der Android-App ----------------
+function showCrashReport() {
+  if (!isApp) return;
+  const crash = appInfo().lastCrash;
+  if (!crash) return;
+  openSheet(`<h3>Die App ist abgestürzt</h3>
+    <p class="hint">Beim letzten Mal ist die App unerwartet beendet worden. Bitte den Text unten kopieren und schicken – dann lässt sich der Fehler beheben.</p>
+    <div class="uplog" id="crashTxt" style="max-height:260px;user-select:text;-webkit-user-select:text">${esc(crash)}</div>
+    <div class="actions two"><button class="btn" data-x="copy">Kopieren</button><button class="btn primary" data-x="ok">Schließen</button></div>`);
+  $('#sheet').onclick = async (e) => {
+    const x = e.target.closest('[data-x]')?.dataset.x;
+    if (x === 'copy') {
+      try { await navigator.clipboard.writeText(crash); toast('Kopiert'); }
+      catch { const r = document.createRange(); r.selectNodeContents($('#crashTxt')); getSelection().removeAllRanges(); getSelection().addRange(r); toast('Text markiert – jetzt kopieren'); }
+    }
+    if (x === 'ok') { AP.clearCrash?.(); closeSheet(); }
+  };
+}
+
 // ---------------- Darstellung (hell/dunkel) ----------------
 const darkMq = window.matchMedia ? matchMedia('(prefers-color-scheme: dark)') : null;
 function applyTheme() {

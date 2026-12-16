@@ -73,6 +73,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        showCrashIfAny();
         prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         // Kassenbildschirm bleibt an
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -257,6 +258,32 @@ public class MainActivity extends Activity {
     }
 
     /** Wird aus JavaScript als window.AndroidPOS aufgerufen. */
+    /** Letzten Absturz anzeigen (mit Kopieren), damit man den Fehler schicken kann */
+    private void showCrashIfAny() {
+        SharedPreferences p = getSharedPreferences("kasse", MODE_PRIVATE);
+        final String crash = p.getString("lastCrash", "");
+        if (crash.isEmpty()) return;
+        android.widget.TextView tv = new android.widget.TextView(this);
+        tv.setText(crash);
+        tv.setTextIsSelectable(true);
+        tv.setTextSize(11);
+        int pad = (int) (16 * getResources().getDisplayMetrics().density);
+        tv.setPadding(pad, pad / 2, pad, 0);
+        android.widget.ScrollView sv = new android.widget.ScrollView(this);
+        sv.addView(tv);
+        new android.app.AlertDialog.Builder(this)
+            .setTitle("Die App ist abgestürzt")
+            .setView(sv)
+            .setPositiveButton("Kopieren", (d, w) -> {
+                android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("Absturz", crash));
+                Toast.makeText(this, "Kopiert – bitte schicken", Toast.LENGTH_LONG).show();
+                p.edit().remove("lastCrash").apply();
+            })
+            .setNegativeButton("Schließen", (d, w) -> p.edit().remove("lastCrash").apply())
+            .show();
+    }
+
     private class Bridge {
 
         @JavascriptInterface
@@ -267,6 +294,9 @@ public class MainActivity extends Activity {
                 o.put("app", true);
                 o.put("version", BuildConfig.VERSION_NAME);
                 o.put("packageName", getPackageName());
+                o.put("versionName", BuildConfig.VERSION_NAME);
+                String crash = prefs.getString("lastCrash", "");
+                if (!crash.isEmpty()) o.put("lastCrash", crash);
                 String k = affiliateKey();
                 if (k != null && k.length() > 8) o.put("affiliateHint", k.substring(0, 6) + "…" + k.substring(k.length() - 4));
                 android.location.LocationManager lm = (android.location.LocationManager) getSystemService(Context.LOCATION_SERVICE);
@@ -482,6 +512,12 @@ public class MainActivity extends Activity {
                     sendToWeb(r);
                 }
             });
+        }
+
+        @JavascriptInterface
+        public void clearCrash() {
+            if (!bridgeAllowed()) return;
+            prefs.edit().remove("lastCrash").apply();
         }
 
         @JavascriptInterface
