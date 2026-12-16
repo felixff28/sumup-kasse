@@ -32,6 +32,9 @@ Zwei Wege, umschaltbar in den Einstellungen:
 - Artikelverwaltung, Terminal koppeln/auswählen/entkoppeln, Akku-/Online-Status
 - Optionaler PIN-Schutz, Demo-Modus ohne SumUp-Konto
 
+## Akku-Wächter
+Alle Geräte (Kasse, Bar-Display, Preistafel, Chef-App) melden jede Minute ihren Akkustand an den Pi. Einstellungen bzw. Chef-App → 🖥 Pi → „Geräte & Akkus“: Übersicht mit Name, Akku, Ladekabel ⚡, online. Unter 20 % ohne Kabel blinkt oben auf dem Gerät „bitte Ladekabel anschließen“; die Generalprobe meldet schwache Akkus. Gerätename dort einstellbar (z. B. „Kasse 1“).
+
 ## Kurzanleitung, Sicherungen wiederherstellen
 - **Kurzanleitung für Helfer:** Einstellungen → Generalprobe → „📄 Kurzanleitung“ – eine A4-Seite, automatisch aus euren Einstellungen (Pfand, Helfergetränke, Stempelkarte, Happy Hour, Preise), mit Ansprechpartner.
 - **Sicherungen:** Einstellungen → Raspberry Pi → „Sicherungen …“ – Sicherungen von SD-Karte und USB-Stick ansehen (Bons, Umsatz, letzter Verkauf) und zurückspielen. Der aktuelle Stand wird vorher automatisch gesichert („vor-wiederherstellung“).

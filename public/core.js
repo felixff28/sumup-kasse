@@ -725,6 +725,7 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
 
   let display = { status: 'idle', at: 0, lines: [], total: 0 };
   const seen = {}; // wann haben Bar-Display und Preistafel zuletzt nachgefragt (für den Generalprobe-Check)
+  const devices = {}; // Akku-Wächter: Geräte melden sich regelmäßig (nur im Speicher)
   async function handle(method, path, body = {}, query = {}) {
     const seg = path.replace(/^\/?api\/?/, '').split('/').filter(Boolean).map(decodeURIComponent);
     const [res, id, action] = seg;
@@ -734,6 +735,22 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
     if (res === 'kitchen' && method === 'GET') seen.bar = Date.now();
     if (res === 'display' && method === 'GET') seen.board = Date.now();
     if (res === 'presence' && method === 'GET') return { ...seen, now: Date.now() };
+    if (res === 'devices') {
+      const now = Date.now();
+      for (const [k, d] of Object.entries(devices)) if (now - d.at > 6 * 3600_000) delete devices[k];
+      if (method === 'POST' && id === 'ping') {
+        const did = String(body.id || '').slice(0, 40);
+        if (!/^[\w-]{6,40}$/.test(did)) throw httpError(400, 'Geräte-ID fehlt');
+        const bat = body.battery == null || body.battery === '' ? null : Math.max(0, Math.min(100, Math.round(Number(body.battery))));
+        devices[did] = { id: did, name: String(body.name || '').trim().slice(0, 40), role: ['kasse', 'bar', 'tafel', 'chef', 'live'].includes(body.role) ? body.role : 'kasse',
+          battery: Number.isFinite(bat) ? bat : null, charging: body.charging == null ? null : Boolean(body.charging), at: now };
+        return { ok: true };
+      }
+      if (method === 'GET' && !id) {
+        return Object.values(devices).map((d) => ({ ...d, ago: Math.round((now - d.at) / 1000), online: now - d.at < 3 * 60_000,
+          low: d.battery != null && !d.charging && d.battery <= 20 })).sort((a, b) => a.role.localeCompare(b.role) || a.name.localeCompare(b.name));
+      }
+    }
 
     // Kundenmonitor: aktueller Bon der Kasse für die Preistafel (nur im Speicher)
     if (res === 'display') {

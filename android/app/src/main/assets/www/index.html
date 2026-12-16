@@ -474,6 +474,15 @@ body.dark .pi-ok{background:#173a33;color:#7fd6c4}
 .guide-view{background:#fff;color:#111;border-radius:12px;padding:14px;max-height:55vh;overflow:auto;margin:8px 0}
 .bk-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--line);cursor:pointer}
 .bk-row .s{font-size:12px;color:var(--muted)}
+#batCorner{position:fixed;left:50%;transform:translateX(-50%);top:calc(6px + env(safe-area-inset-top));z-index:60;pointer-events:none;white-space:nowrap;background:#c8553d;color:#fff;font-weight:800;border-radius:12px;padding:8px 12px;box-shadow:0 4px 16px rgba(0,0,0,.3);font-size:14px;display:none}
+#batCorner.on{display:block;animation:batpulse 2s infinite}
+@keyframes batpulse{50%{opacity:.75}}
+.dev-row{display:grid;grid-template-columns:28px 1fr auto;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.dev-row .s{font-size:12px;color:var(--muted)}
+.bat{display:inline-flex;align-items:center;gap:5px;font-weight:700;font-variant-numeric:tabular-nums}
+.bat i{display:inline-block;width:28px;height:12px;border:1.5px solid currentColor;border-radius:3px;position:relative}
+.bat i b{position:absolute;left:1px;top:1px;bottom:1px;border-radius:1px;background:currentColor}
+.bat.low{color:var(--danger)}.bat.mid{color:#b7791f}.bat.ok{color:var(--accent)}
 .gp-row{display:grid;grid-template-columns:28px 1fr;gap:8px;padding:9px 0;border-top:1px solid var(--line);align-items:start}
 .gp-row .ic{font-size:18px;line-height:1.2}
 .gp-row .t{font-weight:650}
@@ -697,6 +706,9 @@ body.dark .pi-ok{background:#173a33;color:#7fd6c4}
           <button class="btn" id="guideStart" style="width:100%;margin-top:8px">📄 Kurzanleitung für Helfer</button>
         </div>
 
+        <h2 class="sec">Geräte & Akkus</h2>
+        <div class="panel" id="devBody"><p class="hint">Lädt …</p></div>
+
         <h2 class="sec">Stempelkarte</h2>
         <div class="panel">
           <label class="row" style="margin:0"><input type="checkbox" id="lcOn" style="width:20px;height:20px"> Stempelkarte nutzen</label>
@@ -814,6 +826,7 @@ body.dark .pi-ok{background:#173a33;color:#7fd6c4}
 </div>
 
 <div id="printDoc"></div>
+<div id="batCorner"></div>
 <div id="live">
   <div class="chef-tabs"><div class="seg" id="chefSeg" style="grid-template-columns:repeat(3,1fr)"><button data-c="live" class="on">📈 Umsatz</button><button data-c="inv">📋 Inventur</button><button data-c="pi">🖥 Pi</button></div></div>
   <div class="banner" id="chefConn" hidden style="border-radius:10px;margin-bottom:10px;cursor:pointer"></div>
@@ -831,6 +844,8 @@ body.dark .pi-ok{background:#173a33;color:#7fd6c4}
   <div id="chefPi" hidden>
     <div class="lv-head"><h1>Raspberry Pi</h1></div>
     <button class="btn primary" id="chefGp" style="width:100%;margin-top:12px">✓ Generalprobe starten</button>
+    <h2 class="sec">Geräte & Akkus</h2>
+    <div class="panel" id="chefDevBody"><p class="hint">Lädt …</p></div>
     <div class="panel" id="chefPiBody" style="margin-top:12px"><p class="hint">Lädt …</p></div>
   </div>
   <div class="lv-foot" id="chefFoot" hidden><button class="btn sm" id="chefServer">Server einstellen</button><button class="btn sm" id="chefTheme">Hell/Dunkel</button></div>
@@ -1377,6 +1392,16 @@ async function runGeneralprobe() {
     try { const cu = await api.call('GET', 'api/cups'); add(cu.stock ? (cu.stock.low ? 'warn' : 'ok') : 'info', 'Becher', cu.stock ? `${cu.stock.atStand} am Stand von ${cu.stock.owned}` : 'Becher-Bestand nicht eingetragen (optional)'); } catch {}
   }
   if (queue().length) add('warn', 'Offline-Verkäufe', `${queue().length} warten noch auf den Server`);
+  if (api.remote) {
+    try {
+      await pingDevice();
+      const devs = (await api.call('GET', 'api/devices')).filter((d) => d.online);
+      const lowD = devs.filter((d) => d.battery != null && !d.charging && d.battery <= 40);
+      if (!devs.length) add('info', 'Akkus', 'Noch keine Geräte gemeldet');
+      else if (lowD.length) for (const d of lowD) add(d.battery <= 20 ? 'fail' : 'warn', `Akku: ${d.name || ROLE_TXT[d.role]?.[1]}`, `${d.battery} % und nicht am Ladekabel – vor dem Fest laden`);
+      else add('ok', 'Akkus', `${devs.length} ${devs.length === 1 ? 'Gerät' : 'Geräte'} – alle geladen oder am Kabel`);
+    } catch {}
+  }
   const n = (k) => R.filter((r) => r.st === k).length;
   const ico = { ok: '✅', warn: '⚠️', fail: '❌', info: 'ℹ️' };
   openSheet(`<h3>Generalprobe</h3>
@@ -1464,6 +1489,54 @@ async function openChangePlanner() {
     };
   };
   draw();
+}
+
+// ---------------- Akku-Wächter ----------------
+const DEV_ID = (() => { try { let x = localStorage.getItem('pos-device-id'); if (!x) { x = 'dev-' + Math.random().toString(36).slice(2, 10); localStorage.setItem('pos-device-id', x); } return x; } catch { return 'dev-' + Math.random().toString(36).slice(2, 10); } })();
+const devRole = () => (isChef() ? 'chef' : isKitchen() ? 'bar' : isBoard() ? 'tafel' : isLive() ? 'live' : 'kasse');
+const ROLE_TXT = { kasse: ['🧾', 'Kasse'], bar: ['🍹', 'Bar-Display'], tafel: ['🖼', 'Preistafel'], chef: ['📈', 'Chef-App'], live: ['📈', 'Live-Umsatz'] };
+function defaultDevName() {
+  const m = /Android [\d.]+; ([^;)]+)/.exec(navigator.userAgent || '');
+  return `${ROLE_TXT[devRole()][1]}${m ? ` (${m[1].trim().slice(0, 20)})` : ''}`;
+}
+const myDevName = () => devName() || defaultDevName();
+let batNow = { level: null, charging: null }, batObj = null;
+async function readBattery() {
+  if (isApp && AP.battery) { try { const b = JSON.parse(AP.battery()); if (b.level != null) return { level: b.level, charging: Boolean(b.charging) }; } catch {} }
+  try {
+    batObj ||= await navigator.getBattery?.();
+    if (batObj) {
+      if (!batObj.__hooked) { batObj.__hooked = true; batObj.addEventListener('levelchange', () => pingDevice()); batObj.addEventListener('chargingchange', () => pingDevice()); }
+      return { level: Math.round(batObj.level * 100), charging: batObj.charging };
+    }
+  } catch {}
+  return { level: null, charging: null };
+}
+async function pingDevice() {
+  batNow = await readBattery();
+  const low = batNow.level != null && !batNow.charging && batNow.level <= 20;
+  $('#batCorner').classList.toggle('on', low);
+  if (low) $('#batCorner').textContent = `🔋 ${batNow.level} % – bitte Ladekabel anschließen`;
+  if (!api?.remote) return;
+  try { await api.call('POST', 'api/devices/ping', { id: DEV_ID, name: myDevName(), role: devRole(), battery: batNow.level, charging: batNow.charging }); } catch {}
+}
+setInterval(pingDevice, 60000);
+const batHtml = (d) => d.battery == null ? '<span class="hint">kein Akku</span>'
+  : `<span class="bat ${d.battery <= 20 && !d.charging ? 'low' : d.battery <= 40 && !d.charging ? 'mid' : 'ok'}"><i><b style="width:${Math.max(4, d.battery * 0.24)}px"></b></i>${d.battery} %${d.charging ? ' ⚡' : ''}</span>`;
+async function renderDevices(box) {
+  await pingDevice();
+  let list = [];
+  if (api.remote) { try { list = await api.call('GET', 'api/devices'); } catch { list = null; } }
+  const ago = (s2) => (s2 < 90 ? 'gerade eben' : s2 < 3600 ? `vor ${Math.round(s2 / 60)} min` : `vor ${Math.round(s2 / 3600)} h`);
+  box.innerHTML = `<label class="f" style="margin-top:0"><span>Name dieses Geräts</span><div class="row"><input class="input" id="devNameIn" maxlength="40" value="${esc(devName())}" placeholder="${esc(defaultDevName())}"><button class="btn sm" id="devNameSave">Speichern</button></div></label>
+    ${list === null ? '<p class="hint" style="margin:0">Diese Übersicht braucht eine neuere Pi-Version.</p>'
+      : !api.remote ? '<p class="hint" style="margin:0">Übersicht aller Geräte nur mit dem Pi.</p>'
+      : list.length ? list.map((d) => `<div class="dev-row" style="${d.online ? '' : 'opacity:.55'}"><span style="font-size:20px">${ROLE_TXT[d.role]?.[0] || '📱'}</span>
+          <div><div><b>${esc(d.name || ROLE_TXT[d.role]?.[1] || 'Gerät')}</b>${d.id === DEV_ID ? ' <span class="hint">(dieses)</span>' : ''}</div><div class="s">${ROLE_TXT[d.role]?.[1] || ''} · ${d.online ? ago(d.ago) : `offline (zuletzt ${ago(d.ago)})`}</div></div>
+          <div>${batHtml(d)}</div></div>`).join('')
+      : '<p class="hint" style="margin:0">Noch keine Geräte gemeldet.</p>'}
+    <p class="hint" style="margin-bottom:0">Geräte melden sich jede Minute. Unter 20 % ohne Ladekabel blinkt auf dem Gerät eine Warnung, und die Generalprobe meldet es.</p>`;
+  $('#devNameSave').onclick = () => { try { localStorage.setItem('pos-device-name', $('#devNameIn').value.trim()); } catch {} toast('Name gespeichert'); renderDevices(box); };
 }
 
 // ---------------- Kurzanleitung für Helfer ----------------
@@ -4138,6 +4211,7 @@ async function loadSettings() {
   $('#lvUrl').value = location.origin + location.pathname + '#live';
   renderPi($('#piBody'));
   renderLoyaltySettings();
+  renderDevices($('#devBody'));
   $('#kDemoHint').hidden = !api.demo;
   $('#setNoVat').checked = noVat();
   $('#setVatNote').value = state.settings.vatNote || '';
@@ -4504,7 +4578,7 @@ function showChefTab(t) {
   $('#chefLive').hidden = t !== 'live';
   $('#chefInv').hidden = t !== 'inv';
   $('#chefPi').hidden = t !== 'pi';
-  if (t === 'pi') renderPi($('#chefPiBody'));
+  if (t === 'pi') { renderPi($('#chefPiBody')); renderDevices($('#chefDevBody')); }
   $('#chefFoot').style.display = isApp ? '' : 'none';
   const local = isApp && !api.remote;
   $('#chefConn').hidden = !local;
@@ -4666,6 +4740,7 @@ window.addEventListener('hashchange', applyRoute);
     if (api.remote) api.call('POST', 'api/time', { now: Date.now() }).catch(() => {});
     if (isKitchen() || isBoard() || isLive()) applyRoute(); else await resumeSwitch();
     renderOffBanner(); syncOffline(); if (depTypes().length) loadCupStock();
+    setTimeout(pingDevice, 1500);
   } catch (err) { toast(err.message, true); }
 })();
 </script>

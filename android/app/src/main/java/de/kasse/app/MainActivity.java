@@ -514,6 +514,22 @@ public class MainActivity extends Activity {
             });
         }
 
+        /** Akkustand für den Akku-Wächter: {level:0-100, charging:true/false} */
+        @JavascriptInterface
+        public String battery() {
+            JSONObject o = new JSONObject();
+            try {
+                Intent b = registerReceiver(null, new android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+                if (b != null) {
+                    int level = b.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1), scale = b.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, -1);
+                    int status = b.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, -1);
+                    if (level >= 0 && scale > 0) o.put("level", Math.round(level * 100f / scale));
+                    o.put("charging", status == android.os.BatteryManager.BATTERY_STATUS_CHARGING || status == android.os.BatteryManager.BATTERY_STATUS_FULL);
+                }
+            } catch (Exception ignored) { }
+            return o.toString();
+        }
+
         @JavascriptInterface
         public void clearCrash() {
             if (!bridgeAllowed()) return;
