@@ -32,6 +32,9 @@ Zwei Wege, umschaltbar in den Einstellungen:
 - Artikelverwaltung, Terminal koppeln/auswählen/entkoppeln, Akku-/Online-Status
 - Optionaler PIN-Schutz, Demo-Modus ohne SumUp-Konto
 
+## Übungsmodus
+Chef-App → 🖥 Pi → „Geräte & Akkus“ (oder Einstellungen): je Kasse „🎓 Übung einschalten“ oder „Alle Kassen“. Die Kasse zeigt einen gelben Balken, nur noch die Verkaufsansicht, nichts wird gebucht (kein Umsatz, keine Kasse, kein Bestand, keine Bar-Bestellung), Kartenzahlung wird nur simuliert. Greift innerhalb von ca. 15 Sekunden; Ausschalten ebenso aus der Chef-App.
+
 ## Akku-Wächter
 Alle Geräte (Kasse, Bar-Display, Preistafel, Chef-App) melden jede Minute ihren Akkustand an den Pi. Einstellungen bzw. Chef-App → 🖥 Pi → „Geräte & Akkus“: Übersicht mit Name, Akku, Ladekabel ⚡, online. Unter 20 % ohne Kabel blinkt oben auf dem Gerät „bitte Ladekabel anschließen“; die Generalprobe meldet schwache Akkus. Gerätename dort einstellbar (z. B. „Kasse 1“).
 

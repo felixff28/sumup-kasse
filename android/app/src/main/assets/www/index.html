@@ -477,6 +477,11 @@ body.dark .pi-ok{background:#173a33;color:#7fd6c4}
 #batCorner{position:fixed;left:50%;transform:translateX(-50%);top:calc(6px + env(safe-area-inset-top));z-index:60;pointer-events:none;white-space:nowrap;background:#c8553d;color:#fff;font-weight:800;border-radius:12px;padding:8px 12px;box-shadow:0 4px 16px rgba(0,0,0,.3);font-size:14px;display:none}
 #batCorner.on{display:block;animation:batpulse 2s infinite}
 @keyframes batpulse{50%{opacity:.75}}
+#trainBanner{background:repeating-linear-gradient(45deg,#f6d55c,#f6d55c 14px,#f0c93a 14px,#f0c93a 28px);color:#3b2f00;font-weight:800;text-align:center}
+body.training #tabs button:not([data-view=pos]){display:none}
+body.training .cart{outline:3px dashed #e0b400;outline-offset:-3px}
+.tr-btn{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:5px 10px;font-size:12px;font-weight:700;margin-top:4px}
+.tr-btn.on{background:#f6d55c;border-color:#e0b400;color:#3b2f00}
 .dev-row{display:grid;grid-template-columns:28px 1fr auto;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
 .dev-row .s{font-size:12px;color:var(--muted)}
 .bat{display:inline-flex;align-items:center;gap:5px;font-weight:700;font-variant-numeric:tabular-nums}
@@ -521,6 +526,7 @@ body.dark .pi-ok{background:#173a33;color:#7fd6c4}
   </header>
 
   <main>
+    <div id="trainBanner" class="banner" hidden>🎓 ÜBUNGSMODUS – nichts wird gebucht, Karte wird nur simuliert</div>
     <div id="offBanner" class="banner" hidden></div>
     <div id="cupBanner" class="banner" hidden></div>
     <div id="lowBanner" class="banner" hidden style="background:#f6dcd8;color:#8a2a20;cursor:pointer"></div>
@@ -1518,24 +1524,43 @@ async function pingDevice() {
   $('#batCorner').classList.toggle('on', low);
   if (low) $('#batCorner').textContent = `🔋 ${batNow.level} % – bitte Ladekabel anschließen`;
   if (!api?.remote) return;
-  try { await api.call('POST', 'api/devices/ping', { id: DEV_ID, name: myDevName(), role: devRole(), battery: batNow.level, charging: batNow.charging }); } catch {}
+  try {
+    const r = await api.call('POST', 'api/devices/ping', { id: DEV_ID, name: myDevName(), role: devRole(), battery: batNow.level, charging: batNow.charging });
+    if (r && 'training' in r) setTraining(r.training);
+  } catch {}
 }
-setInterval(pingDevice, 60000);
+setInterval(() => { if (devRole() !== 'kasse') pingDevice(); }, 60000);
+setInterval(() => { if (devRole() === 'kasse') pingDevice(); }, 15000); // Kassen öfter (Übungsmodus greift schnell)
 const batHtml = (d) => d.battery == null ? '<span class="hint">kein Akku</span>'
   : `<span class="bat ${d.battery <= 20 && !d.charging ? 'low' : d.battery <= 40 && !d.charging ? 'mid' : 'ok'}"><i><b style="width:${Math.max(4, d.battery * 0.24)}px"></b></i>${d.battery} %${d.charging ? ' ⚡' : ''}</span>`;
 async function renderDevices(box) {
   await pingDevice();
   let list = [];
-  if (api.remote) { try { list = await api.call('GET', 'api/devices'); } catch { list = null; } }
+  let trAll = false;
+  if (api.remote) { try { list = await api.call('GET', 'api/devices'); trAll = Boolean((await api.call('GET', 'api/settings')).training?.all); } catch { list = null; } }
   const ago = (s2) => (s2 < 90 ? 'gerade eben' : s2 < 3600 ? `vor ${Math.round(s2 / 60)} min` : `vor ${Math.round(s2 / 3600)} h`);
   box.innerHTML = `<label class="f" style="margin-top:0"><span>Name dieses Geräts</span><div class="row"><input class="input" id="devNameIn" maxlength="40" value="${esc(devName())}" placeholder="${esc(defaultDevName())}"><button class="btn sm" id="devNameSave">Speichern</button></div></label>
     ${list === null ? '<p class="hint" style="margin:0">Diese Übersicht braucht eine neuere Pi-Version.</p>'
       : !api.remote ? '<p class="hint" style="margin:0">Übersicht aller Geräte nur mit dem Pi.</p>'
-      : list.length ? list.map((d) => `<div class="dev-row" style="${d.online ? '' : 'opacity:.55'}"><span style="font-size:20px">${ROLE_TXT[d.role]?.[0] || '📱'}</span>
-          <div><div><b>${esc(d.name || ROLE_TXT[d.role]?.[1] || 'Gerät')}</b>${d.id === DEV_ID ? ' <span class="hint">(dieses)</span>' : ''}</div><div class="s">${ROLE_TXT[d.role]?.[1] || ''} · ${d.online ? ago(d.ago) : `offline (zuletzt ${ago(d.ago)})`}</div></div>
-          <div>${batHtml(d)}</div></div>`).join('')
+      : list.length ? `${list.some((d) => d.role === 'kasse') ? `<div class="row between" style="margin:4px 0 6px"><span><b>🎓 Übungsmodus</b><div class="hint">nichts wird gebucht, Karte nur simuliert</div></span>
+          <button class="tr-btn ${trAll ? 'on' : ''}" data-tr="all" data-on="${trAll ? 0 : 1}">${trAll ? 'Alle Kassen: AN' : 'Alle Kassen einschalten'}</button></div>` : ''}
+        ${list.map((d) => `<div class="dev-row" style="${d.online ? '' : 'opacity:.55'}"><span style="font-size:20px">${ROLE_TXT[d.role]?.[0] || '📱'}</span>
+          <div><div><b>${esc(d.name || ROLE_TXT[d.role]?.[1] || 'Gerät')}</b>${d.id === DEV_ID ? ' <span class="hint">(dieses)</span>' : ''}</div><div class="s">${ROLE_TXT[d.role]?.[1] || ''} · ${d.online ? ago(d.ago) : `offline (zuletzt ${ago(d.ago)})`}</div>
+          ${d.role === 'kasse' && !trAll ? `<button class="tr-btn ${d.training ? 'on' : ''}" data-tr="${esc(d.id)}" data-on="${d.training ? 0 : 1}">🎓 Übung ${d.training ? 'AN – beenden' : 'einschalten'}</button>` : d.role === 'kasse' && trAll ? '<span class="tr-btn on" style="display:inline-block">🎓 Übung AN</span>' : ''}</div>
+          <div>${batHtml(d)}</div></div>`).join('')}`
       : '<p class="hint" style="margin:0">Noch keine Geräte gemeldet.</p>'}
     <p class="hint" style="margin-bottom:0">Geräte melden sich jede Minute. Unter 20 % ohne Ladekabel blinkt auf dem Gerät eine Warnung, und die Generalprobe meldet es.</p>`;
+  box.onclick = async (e) => {
+    const b = e.target.closest('[data-tr]');
+    if (!b) return;
+    const on = b.dataset.on === '1';
+    try {
+      await (baseApi || api).call('POST', `api/devices/${b.dataset.tr}/training`, { on });
+      toast(on ? 'Übungsmodus an – die Kasse wechselt in ein paar Sekunden' : 'Übungsmodus aus');
+      if (b.dataset.tr === DEV_ID || b.dataset.tr === 'all') pingDevice();
+      renderDevices(box);
+    } catch (err) { toast(err.message, true); }
+  };
   $('#devNameSave').onclick = () => { try { localStorage.setItem('pos-device-name', $('#devNameIn').value.trim()); } catch {} toast('Name gespeichert'); renderDevices(box); };
 }
 
@@ -1832,6 +1857,55 @@ function offlineSale(body, given, tip) {
   if (tip > 0) items.push({ kind: 'tip', name: 'Trinkgeld', qty: 1, price: tip, vat: 0 });
   const total = items.reduce((s2, i) => s2 + i.price * i.qty, 0);
   return { id, offline: true, number: '–', createdAt: at, paidAt: at, items, total, vat: [], method: 'cash', status: 'paid', cash: { given: Math.max(given, total), change: Math.max(0, given - total) } };
+}
+
+// ---------------- Übungsmodus (aus der Chef-App schaltbar) ----------------
+// Nichts geht an den Server: Bons werden nur hier erzeugt, Karte wird simuliert. Lesen bleibt erlaubt.
+let trainNo = 0, baseApi = null;
+function trainingOrder(body) {
+  const at = new Date().toISOString(), items = [];
+  for (const l of state.cart) {
+    const p = l.productId && state.products.find((x) => x.id === l.productId);
+    const dep = p && depTypes().find((d) => d.id === p.depositId);
+    items.push({ name: l.name, qty: l.qty, price: l.price, vat: l.vat || 0 });
+    if (dep && !l.helper) items.push({ kind: 'deposit', name: dep.name, qty: l.qty, price: dep.amount, vat: 0 });
+  }
+  const tip = (body.items || []).find((i) => i.tip)?.tip || 0;
+  if (tip > 0) items.push({ kind: 'tip', name: 'Trinkgeld', qty: 1, price: tip, vat: 0 });
+  const total = items.reduce((t, i) => t + i.price * i.qty, 0);
+  const method = body.method === 'card' ? 'card' : 'cash';
+  const given = body.cashGiven == null ? total : Number(body.cashGiven);
+  return { id: 'uebung-' + Date.now(), training: true, number: 'Ü' + ++trainNo, createdAt: at, paidAt: at, items, total, vat: [], method, status: 'paid',
+    ...(method === 'cash' ? { cash: { given: Math.max(given, total), change: Math.max(0, given - total) } } : {}) };
+}
+function trainingApi(base) {
+  return { ...base, training: true, async call(method, path, body) {
+    if (method === 'GET' || path === 'api/devices/ping' || path === 'api/time') return base.call(method, path, body);
+    if (method === 'POST' && path === 'api/orders') return trainingOrder(body);
+    if (path === 'api/display') return {};
+    throw new Error('Im Übungsmodus nicht möglich');
+  } };
+}
+function setTraining(on) {
+  on = Boolean(on);
+  if (Boolean(state.training) === on || devRole() !== 'kasse') return;
+  state.training = on;
+  if (on) { baseApi = api; api = trainingApi(api); } else if (baseApi) { api = baseApi; baseApi = null; }
+  document.body.classList.toggle('training', on);
+  $('#trainBanner').hidden = !on;
+  state.cart = []; state.loyalty = null; renderCart();
+  if (on) { setView('pos'); toast('🎓 Übungsmodus an – nichts wird gebucht'); }
+  else toast('Übungsmodus beendet – ab jetzt wird wieder echt gebucht');
+}
+function trainingCard(total) {
+  openSheet(`<div class="center"><h3>🎓 Übung: Kartenzahlung</h3><div class="big num">${eur(total)}</div>
+    <p class="hint">Im Echtbetrieb hält der Gast jetzt die Karte an den Kartenleser. Hier nur simuliert – es wird nichts abgebucht.</p>
+    <div class="actions two"><button class="btn" data-x="fail">Abgelehnt</button><button class="btn card" data-x="ok">Bezahlt</button></div></div>`);
+  $('#sheet').onclick = async (e) => {
+    const x = e.target.closest('[data-x]')?.dataset.x;
+    if (x === 'ok') { const o = await api.call('POST', 'api/orders', cardBody()); finishSale(); showDone(o); }
+    if (x === 'fail') showFail('Übung: Karte abgelehnt – „Nochmal“ oder bar kassieren', total);
+  };
 }
 
 // ---------------- UI-Helfer ----------------
@@ -2298,7 +2372,7 @@ $('#payCash').onclick = async () => {
   if (!state.cart.length) return;
   if (!(await ageConfirm())) return;
   try { state.cash = await api.call('GET', 'api/cash'); } catch (err) { if (err.offline) state.cash = null; }
-  if (state.cash && !state.cash.session) return openDrawerSheet(() => $('#payCash').click(), 'Vor dem ersten Barverkauf bitte die Kasse öffnen.');
+  if (state.cash && !state.cash.session && !state.training) return openDrawerSheet(() => $('#payCash').click(), 'Vor dem ersten Barverkauf bitte die Kasse öffnen.');
   if (total <= 0) return openPayoutSheet();
   const notes = [500, 1000, 2000, 5000, 10000, 20000].filter((n) => n > total).slice(0, 5);
   openSheet(`<h3>Barzahlung</h3>
@@ -2378,6 +2452,7 @@ async function cardPay() {
   const po = state.payOpts || {};
   const total = cartTotal() + (po.tip || 0) - (po.cashPart || 0);
   if (!total) return;
+  if (state.training) return trainingCard(total);
   dispPay({ status: 'pay', method: 'card', total: cartTotal() + (po.tip || 0), ...(po.cashPart ? { given: po.cashPart } : {}) });
   if (isApp) return payApp(total);
   if (state.health?.cardMode === 'switch') return paySwitch(total);
@@ -2544,7 +2619,7 @@ function showDone(order) {
     ${order.kitchen ? `<div class="pickup">Abholnummer<b class="num">${order.number}</b>Bestellung ist an die Bar gegangen</div>` : ''}
     ${order.offline ? `<p class="hint" style="color:#2f3b52;font-weight:700">📴 Offline gespeichert – wird automatisch nachgesendet, sobald der Server wieder erreichbar ist. Bar-Bestellungen bitte direkt ansagen.</p>` : ''}
     ${order.cash?.change && order.total > 0 ? `<div class="change"><span>Rückgeld</span><strong class="num">${eur(order.cash.change)}</strong></div>` : ''}
-    ${loyaltyDoneHtml(order)}
+    ${order.training ? '<div class="lc-box" style="background:#f6d55c;color:#3b2f00"><b>🎓 Übung – nichts gebucht</b></div>' : loyaltyDoneHtml(order)}
     <div class="actions two"><button class="btn" data-x="receipt">Beleg</button><button class="btn primary" data-x="new">Neuer Verkauf</button></div></div>`);
   const lc = state.lastLoyalty;
   if (lc?.isNew && order.loyaltyApplied) setTimeout(() => { const box = $('#lcDoneQr'); if (box) box.innerHTML = qrImg(lcQrText(lc.code)); }, 0);
@@ -2638,7 +2713,7 @@ function autoPrint(order) {
 function receiptHtml(o) {
   const s = state.settings;
   const dt = new Date(o.paidAt || o.createdAt).toLocaleString('de-DE');
-  return `<div class="receipt num">
+  return `<div class="receipt num">${o.training ? '<div class="c"><b>*** ÜBUNG – KEIN BELEG ***</b></div>' : ''}
     <div class="c"><b>${esc(s.shopName || state.health?.shopName || 'Kasse')}</b></div>
     <div class="c">${dt}</div><div class="c">Bon-Nr. ${o.number}</div><hr>
     ${o.items.map((i) => `<div class="r"><span>${i.qty} × ${esc(i.name)}</span><span>${eur(i.qty * i.price)}</span></div>

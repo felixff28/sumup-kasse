@@ -144,6 +144,7 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
   db.cupBreaks ||= [];
   db.batches ||= [];
   db.loyaltyCards ||= [];
+  db.settings.training ||= { all: false, devices: [] };
   db.settings.loyalty ||= { enabled: false, stamps: 10, categories: null };
   db.invDraft ||= null;
   db.settings.areas ||= ['Lager'];
@@ -742,12 +743,24 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
         const did = String(body.id || '').slice(0, 40);
         if (!/^[\w-]{6,40}$/.test(did)) throw httpError(400, 'Geräte-ID fehlt');
         const bat = body.battery == null || body.battery === '' ? null : Math.max(0, Math.min(100, Math.round(Number(body.battery))));
+        const tr = db.settings.training || { all: false, devices: [] };
         devices[did] = { id: did, name: String(body.name || '').trim().slice(0, 40), role: ['kasse', 'bar', 'tafel', 'chef', 'live'].includes(body.role) ? body.role : 'kasse',
           battery: Number.isFinite(bat) ? bat : null, charging: body.charging == null ? null : Boolean(body.charging), at: now };
-        return { ok: true };
+        return { ok: true, training: devices[did].role === 'kasse' && (tr.all || tr.devices.includes(did)) };
+      }
+      // Übungsmodus für eine Kasse (id) oder alle Kassen (id = 'all') ein-/ausschalten
+      if (method === 'POST' && id && action === 'training') {
+        const tr = (db.settings.training ||= { all: false, devices: [] });
+        const on = Boolean(body.on);
+        if (id === 'all') { tr.all = on; if (!on) tr.devices = []; }
+        else if (/^[\w-]{6,40}$/.test(id)) tr.devices = on ? [...new Set([...tr.devices, id])] : tr.devices.filter((x) => x !== id);
+        await save();
+        return tr;
       }
       if (method === 'GET' && !id) {
+        const tr = db.settings.training || { all: false, devices: [] };
         return Object.values(devices).map((d) => ({ ...d, ago: Math.round((now - d.at) / 1000), online: now - d.at < 3 * 60_000,
+          training: d.role === 'kasse' && (tr.all || tr.devices.includes(d.id)),
           low: d.battery != null && !d.charging && d.battery <= 20 })).sort((a, b) => a.role.localeCompare(b.role) || a.name.localeCompare(b.name));
       }
     }
