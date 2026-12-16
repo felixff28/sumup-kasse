@@ -142,6 +142,7 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
   db.events ||= [];
   db.cupCounts ||= [];
   db.cupBreaks ||= [];
+  db.batches ||= [];
   db.invDraft ||= null;
   db.settings.areas ||= ['Lager'];
   // Inventur nur im Lager: unveränderte alte Voreinstellung „Bar, Lager“ einmalig umstellen
@@ -404,12 +405,17 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
       if (k >= from && k <= to) days.add(k);
     }
     const used = consumption((at) => { const k = dayKey(at, tz); return k >= from && k <= to; });
+    // Mix-Verbrauch auf die Zutaten umrechnen (für Einkaufsliste); der Mix selbst wird nicht eingekauft
+    for (const g of db.ingredients) {
+      if (!g.batch || !used[g.id]) continue;
+      for (const it of g.batch.items) used[it.ingredientId] = (used[it.ingredientId] || 0) + (used[g.id] / g.batch.yield) * it.amount;
+    }
     const salesDays = Math.max(1, days.size);
     const rows = db.ingredients.map((g) => {
       const amount = round2(used[g.id] || 0);
       const v = ingredientView(g);
       return {
-        id: g.id, name: g.name, unit: g.unit, packSize: g.packSize || null, packLabel: g.packLabel || '',
+        id: g.id, name: g.name, unit: g.unit, packSize: g.packSize || null, packLabel: g.packLabel || '', mix: Boolean(g.batch),
         amount, packs: g.packSize ? round2(amount / g.packSize) : null,
         perDay: round2(amount / salesDays), remaining: v.remaining, low: v.low,
       };
@@ -493,7 +499,14 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
   }
 
   // ---------- Wareneinsatz & Gewinn ----------
-  const unitCost = (g) => (g && g.packPrice && g.packSize ? g.packPrice / g.packSize : null);
+  const unitCost = (g) => {
+    if (g?.batch) { // Mix: Kosten der Zutaten je Ansatz / Menge je Ansatz
+      let c = 0;
+      for (const it of g.batch.items) { const u = unitCost(db.ingredients.find((x) => x.id === it.ingredientId && !x.batch)); if (u == null) return null; c += u * it.amount; }
+      return c / g.batch.yield;
+    }
+    return g && g.packPrice && g.packSize ? g.packPrice / g.packSize : null;
+  };
   function recipeCost(recipe) {
     if (!recipe?.length) return { cost: null, missing: true };
     let c = 0, missing = false;
@@ -1005,6 +1018,25 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
         if (b.packPrice !== undefined) { const n = Math.round(Number(b.packPrice)); out.packPrice = Number.isFinite(n) && n > 0 ? n : null; }
         if (b.category !== undefined) out.category = String(b.category || '').trim().slice(0, 30) || 'Sonstiges';
         if (b.caseSize !== undefined) { const n = Math.round(Number(b.caseSize)); out.caseSize = Number.isFinite(n) && n > 1 ? n : null; }
+        if (b.barcodes !== undefined) {
+          out.barcodes = [...new Set((Array.isArray(b.barcodes) ? b.barcodes : []).map((x) => String(x).trim()).filter((x) => /^[0-9A-Za-z\-]{4,40}$/.test(x)))].slice(0, 20);
+          for (const code of out.barcodes) {
+            const other = db.ingredients.find((x) => x.id !== base.id && x.barcodes?.includes(code));
+            if (other) throw httpError(400, `Code ${code} gehört schon zu „${other.name}“`);
+          }
+        }
+        // Selbst angesetzter Mix (Prebatch): ein Ansatz ergibt „yield“ Einheiten aus diesen Zutaten
+        if (b.batch !== undefined) {
+          if (!b.batch) out.batch = null;
+          else {
+            const y = Number(b.batch.yield);
+            if (!Number.isFinite(y) || y <= 0) throw httpError(400, 'Menge je Ansatz fehlt');
+            const items = (Array.isArray(b.batch.items) ? b.batch.items : []).map((x) => ({ ingredientId: String(x.ingredientId), amount: round2(Number(x.amount)) }))
+              .filter((x) => x.amount > 0 && x.ingredientId !== base.id && db.ingredients.some((g) => g.id === x.ingredientId && !g.batch));
+            if (!items.length) throw httpError(400, 'Mix braucht mindestens eine Zutat');
+            out.batch = { yield: round2(y), items };
+          }
+        }
         if (b.areas !== undefined) {
           const a = Array.isArray(b.areas) ? b.areas.filter((x) => db.settings.areas.includes(x)) : [];
           out.areas = a.length && a.length < db.settings.areas.length ? a : null; // null = in allen Bereichen
@@ -1047,6 +1079,53 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
         await save();
         return ingredientView(g);
       }
+      // Mix ansetzen: Zutaten vom Bestand abziehen, Mix-Bestand erhöhen
+      if (method === 'POST' && id && action === 'batch') {
+        const mix = find(id);
+        if (!mix.batch) throw httpError(400, `„${mix.name}“ ist kein Mix`);
+        const count = Math.round(Number(body.count) * 100) / 100;
+        if (!Number.isFinite(count) || count <= 0 || count > 100) throw httpError(400, 'Anzahl Ansätze ungültig');
+        const at = new Date().toISOString();
+        const items = [], short = [];
+        for (const it of mix.batch.items) {
+          const g = ingById(it.ingredientId);
+          if (!g) continue;
+          const n = round2(it.amount * count);
+          const v = ingredientView(g);
+          if (v.remaining != null && v.remaining < n) short.push(g.name);
+          if (g.stock != null) g.stock = round2(g.stock - n);
+          items.push({ ingredientId: g.id, name: g.name, unit: g.unit, amount: n, tracked: g.stock != null });
+        }
+        const made = round2(mix.batch.yield * count);
+        const startedTracking = mix.stock == null;
+        if (startedTracking) { mix.stock = made; mix.stockAt = at; } else mix.stock = round2(mix.stock + made);
+        const batch = { id: uid('bat'), at, mixId: mix.id, name: mix.name, unit: mix.unit, count, made, items, startedTracking };
+        db.batches.push(batch);
+        await save();
+        return { batch, short };
+      }
+      // Rückgabe an den Händler (Kommissionsware): Bestand runter, Gutschrift als negativer Einkauf
+      if (method === 'POST' && id === 'return') {
+        const list = Array.isArray(body.items) ? body.items : [];
+        const at = new Date().toISOString();
+        const items = [];
+        for (const it of list) {
+          const g = find(String(it.ingredientId));
+          const n = Number(it.amount);
+          if (!Number.isFinite(n) || n < 0) throw httpError(400, `Menge für ${g.name} ungültig`);
+          if (n === 0) continue;
+          if (g.stock != null) g.stock = round2(g.stock - n);
+          items.push({ ingredientId: g.id, name: g.name, unit: g.unit, amount: -round2(n),
+            packs: g.packSize ? -round2(n / g.packSize) : null, packLabel: g.packLabel || '',
+            cost: g.packPrice && g.packSize ? -Math.round((n / g.packSize) * g.packPrice) : null });
+        }
+        if (!items.length) throw httpError(400, 'Keine Mengen angegeben');
+        const purchase = { id: uid('buy'), number: db.purchases.length + 1, at, kind: 'return', note: String(body.note || '').slice(0, 200), items,
+          total: items.some((x) => x.cost != null) ? items.reduce((s2, x) => s2 + (x.cost || 0), 0) : null };
+        db.purchases.push(purchase);
+        await save();
+        return purchase;
+      }
       // Wareneingang (Nachkauf): Mengen zum Bestand addieren, ohne neu zu zählen – einzeln oder mehrere auf einmal
       if (method === 'POST' && ((id && action === 'receive') || id === 'receive')) {
         const list = id === 'receive' ? (Array.isArray(body.items) ? body.items : []) : [{ ingredientId: id, amount: body.amount }];
@@ -1078,11 +1157,29 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
         find(id);
         db.ingredients = db.ingredients.filter((g) => g.id !== id);
         for (const p of db.products) if (p.recipe) p.recipe = p.recipe.filter((r) => r.ingredientId !== id);
+        for (const g of db.ingredients) if (g.batch) { g.batch.items = g.batch.items.filter((x) => x.ingredientId !== id); if (!g.batch.items.length) g.batch = null; }
         await save();
         return { ok: true };
       }
     }
     // ---------- Nachkäufe ----------
+    if (res === 'batches') {
+      if (method === 'GET' && !id) return db.batches.slice(-20).reverse();
+      if (method === 'DELETE' && id) {
+        const b = db.batches.find((x) => x.id === id);
+        if (!b) throw httpError(404, 'Ansatz nicht gefunden');
+        if (b.undoneAt) return b;
+        for (const it of b.items) { const g = ingById(it.ingredientId); if (g && g.stock != null && it.tracked) g.stock = round2(g.stock + it.amount); }
+        const mix = ingById(b.mixId);
+        if (mix && mix.stock != null) {
+          if (b.startedTracking && mix.stockAt === b.at) { mix.stock = null; mix.stockAt = null; } else mix.stock = round2(mix.stock - b.made);
+        }
+        b.undoneAt = new Date().toISOString();
+        await save();
+        return b;
+      }
+    }
+
     if (res === 'purchases') {
       if (method === 'GET' && !id) {
         if (query.from && query.to) {

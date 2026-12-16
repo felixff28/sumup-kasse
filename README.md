@@ -32,6 +32,11 @@ Zwei Wege, umschaltbar in den Einstellungen:
 - Artikelverwaltung, Terminal koppeln/auswählen/entkoppeln, Akku-/Online-Status
 - Optionaler PIN-Schutz, Demo-Modus ohne SumUp-Konto
 
+## Mix (Prebatch), Rückgabe an Händler, Barcode-Scanner
+- **Mix:** Zutat anlegen (z. B. „Mojito-Mix“) → „Selbst angesetzter Mix“: Menge je Ansatz + Zutaten. In Cocktail-Rezepten den Mix verwenden. Artikel → Zutaten → „Mix ansetzen“ bucht die Zutaten ab und den Mix zu (rückgängig möglich). Wareneinsatz und Einkaufsliste rechnen den Mix auf die Zutaten um.
+- **Rückgabe an Händler:** Artikel → Zutaten → „Rückgabe an Händler“: ungeöffnete Kommissionsware – Bestand runter, Gutschrift bei den Einkäufen (auch in der Abrechnung).
+- **Barcodes:** In der App 📷 (Google-Scanner), sonst Handscanner/Eintippen + Enter. Unbekannte Codes einmal einer Zutat zuordnen. Funktioniert bei Nachkauf, Rückgabe und Inventur (+1 Flasche).
+
 ## Raspberry Pi per App verwalten, Abrechnung
 - **Einstellungen → Raspberry Pi** (und Chef-App → 🖥 Pi): Version, WLAN, Adresse, Temperatur, Speicher, Sicherungen, Warnungen (Unterspannung, Hitze, alte Sicherung …).
 - **Aktualisieren** per Knopf (Pi braucht Internet), **Neu starten**, **Herunterfahren**. Voraussetzung: einmal `sudo ~/sumup-kasse/pi/update.sh` mit dieser Version.

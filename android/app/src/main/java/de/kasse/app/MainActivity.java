@@ -453,6 +453,37 @@ public class MainActivity extends Activity {
             });
         }
 
+        /** Barcode scannen (Google Code Scanner); Ergebnis kommt als {type:"scan", code} bzw. {cancelled:true} zurück */
+        @JavascriptInterface
+        public void scanBarcode() {
+            if (!bridgeAllowed()) return;
+            runOnUiThread(() -> {
+                try {
+                    com.google.mlkit.vision.codescanner.GmsBarcodeScanning.getClient(MainActivity.this)
+                        .startScan()
+                        .addOnSuccessListener(b -> {
+                            JSONObject r = new JSONObject();
+                            try { r.put("type", "scan"); r.put("code", b.getRawValue() == null ? "" : b.getRawValue()); } catch (Exception ignored) { }
+                            sendToWeb(r);
+                        })
+                        .addOnCanceledListener(() -> {
+                            JSONObject r = new JSONObject();
+                            try { r.put("type", "scan"); r.put("cancelled", true); } catch (Exception ignored) { }
+                            sendToWeb(r);
+                        })
+                        .addOnFailureListener(e -> {
+                            JSONObject r = new JSONObject();
+                            try { r.put("type", "scan"); r.put("message", "Scanner nicht verfügbar (Google Play-Dienste nötig): " + e.getMessage()); } catch (Exception ignored) { }
+                            sendToWeb(r);
+                        });
+                } catch (Throwable t) {
+                    JSONObject r = new JSONObject();
+                    try { r.put("type", "scan"); r.put("message", "Scanner nicht verfügbar: " + t.getMessage()); } catch (Exception ignored) { }
+                    sendToWeb(r);
+                }
+            });
+        }
+
         @JavascriptInterface
         public void openBluetoothSettings() {
             if (!bridgeAllowed()) return;

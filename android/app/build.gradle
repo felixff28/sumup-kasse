@@ -60,6 +60,8 @@ android {
 
 dependencies {
     implementation 'com.sumup:merchant-sdk:7.2.0'
+    // Barcode-Scanner von Google (öffnet eine eigene Kamera-Ansicht, keine Kamera-Berechtigung nötig)
+    implementation 'com.google.android.gms:play-services-code-scanner:16.1.0'
     coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'
     implementation platform("androidx.compose:compose-bom:${composeBom}")
 }
