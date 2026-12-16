@@ -209,7 +209,10 @@ async function systemRoute(req, pathname) {
   if (pathname === '/api/system/update' && req.method === 'GET') return updateState();
   if (pathname === '/api/system/update' && req.method === 'POST') {
     const out = await new Promise((resolve) => execFile('sudo', ['-n', path.join(APP_DIR, 'pi/selfupdate.sh')], { timeout: 20000 }, (err, so, se) => resolve({ ok: !err, msg: String(so || se || err?.message || '').trim() })));
-    if (!out.ok) throw Object.assign(new Error(`Update konnte nicht gestartet werden: ${out.msg || 'unbekannter Fehler'} – einmal per ssh „sudo ~/sumup-kasse/pi/update.sh“ ausführen`), { status: 500 });
+    if (!out.ok) {
+      const hint = /password|Passwort|sudoers|not allowed/i.test(out.msg) ? 'Dem Pi fehlen die Rechte dafür' : (out.msg.split('\n').pop() || 'unbekannter Fehler');
+      throw Object.assign(new Error(`Update konnte nicht gestartet werden (${hint}). Einmalig per ssh: cd ~/sumup-kasse && git pull && sudo ./pi/update.sh`), { status: 500 });
+    }
     return { started: true, message: out.msg };
   }
   if (pathname === '/api/system/power' && req.method === 'POST') {
