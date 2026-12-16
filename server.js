@@ -194,7 +194,7 @@ async function systemStatus() {
   if (wifi && wifi.signal < 35) warnings.push(`Schwaches WLAN (${wifi.signal} %)`);
   return {
     hostname: os.hostname(), uptime: Math.round(os.uptime()), load: Math.round(os.loadavg()[0] * 100) / 100,
-    mem: { total: os.totalmem(), free: os.freemem() }, disk, temp, throttled: thr, ntp: ntp === 'yes',
+    now: Date.now(), mem: { total: os.totalmem(), free: os.freemem() }, disk, temp, throttled: thr, ntp: ntp === 'yes',
     wifi, ips, lastBackup, usbBackup: usb, node: process.version, version: v, latest,
     updateAvailable: Boolean(latest && v.commit && latest.commit !== v.commit), warnings,
   };

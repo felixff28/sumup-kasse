@@ -32,6 +32,11 @@ Zwei Wege, umschaltbar in den Einstellungen:
 - Artikelverwaltung, Terminal koppeln/auswählen/entkoppeln, Akku-/Online-Status
 - Optionaler PIN-Schutz, Demo-Modus ohne SumUp-Konto
 
+## Generalprobe, Wechselgeld-Planer, Stempelkarte
+- **Generalprobe:** Einstellungen (oder Chef-App → 🖥 Pi) → „Generalprobe starten“: Pi, Version, WLAN, Uhrzeit, Sicherungen, SumUp/Kartenleser, Drucker (Testdruck), Bar-Display/Preistafel online, Kasse, Zutaten, Becher.
+- **Wechselgeld-Planer:** Kasse (geschlossen) → „🪙 Wechselgeld-Planer“: Münzen/Scheine aus dem Rückgeld des letzten Verkaufstags (sonst aus den Preisen), in Rollen; übernehmen oder für die Bank drucken.
+- **Stempelkarte:** Einstellungen → Stempelkarte (Anzahl Stempel, Kategorien, Papierkarten A4 drucken). Papier: Kasse zeigt „Stempel geben“, volle Karte im Bon einlösen. Digital: Karte mit QR-Code/Code (z. B. K7F3QX), scannen → automatisch stempeln/einlösen.
+
 ## Mix (Prebatch), Rückgabe an Händler, Barcode-Scanner
 - **Mix:** Zutat anlegen (z. B. „Mojito-Mix“) → „Selbst angesetzter Mix“: Menge je Ansatz + Zutaten. In Cocktail-Rezepten den Mix verwenden. Artikel → Zutaten → „Mix ansetzen“ bucht die Zutaten ab und den Mix zu (rückgängig möglich). Wareneinsatz und Einkaufsliste rechnen den Mix auf die Zutaten um.
 - **Rückgabe an Händler:** Artikel → Zutaten → „Rückgabe an Händler“: ungeöffnete Kommissionsware – Bestand runter, Gutschrift bei den Einkäufen (auch in der Abrechnung).

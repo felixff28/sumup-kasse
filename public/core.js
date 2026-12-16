@@ -143,6 +143,8 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
   db.cupCounts ||= [];
   db.cupBreaks ||= [];
   db.batches ||= [];
+  db.loyaltyCards ||= [];
+  db.settings.loyalty ||= { enabled: false, stamps: 10, categories: null };
   db.invDraft ||= null;
   db.settings.areas ||= ['Lager'];
   // Inventur nur im Lager: unveränderte alte Voreinstellung „Bar, Lager“ einmalig umstellen
@@ -288,6 +290,12 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
         if (!d) throw httpError(400, 'Unbekannte Pfandart');
         return [{ kind: 'depositDonate', depositId: d.id, name: 'Pfandspende', price: 0, vat: 0, qty, donation: d.amount }];
       }
+      // Stempelkarte voll: ein berechtigtes Getränk gratis (Papierkarte oder digitale Karte)
+      if (it.loyaltyFor) {
+        const p = findProduct(it.loyaltyFor);
+        if (!loyaltyOk(p)) throw httpError(400, `„${p.name}“ gibt es nicht auf Stempelkarte`);
+        return [{ kind: 'loyalty', productId: p.id, name: `Stempelkarte (${p.name})`, price: -priceOf(p, hh), vat: p.vat, qty, ...(it.digital ? { digital: true } : {}) }];
+      }
       // Helfergetränk bzw. Wertmarke für ein bestimmtes Getränk: Getränk wird gratis (Verbrauch zählt trotzdem)
       if ((it.voucherFor || it.voucher) && voucherCfg(db.settings).mode === 'off') throw httpError(400, 'Wertmarken sind in den Einstellungen deaktiviert');
       if (it.helper || it.voucherFor) {
@@ -313,7 +321,7 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
     // Gratis-Getränke nur für Getränke, die auch auf dem Bon stehen
     const sold = {};
     for (const l of lines) if (l.productId && !l.kind) sold[l.productId] = (sold[l.productId] || 0) + l.qty;
-    for (const l of lines) if ((l.kind === 'helper' || l.kind === 'voucher') && l.productId) {
+    for (const l of lines) if ((l.kind === 'helper' || l.kind === 'voucher' || l.kind === 'loyalty') && l.productId) {
       sold[l.productId] = (sold[l.productId] || 0) - l.qty;
       if (sold[l.productId] < 0) throw httpError(400, `Mehr Gratis-Getränke als „${l.name.replace(/^.*\(|\)$/g, '')}“ auf dem Bon`);
     }
@@ -329,7 +337,7 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
       }
     }
     for (let i = lines.length - 1; i >= 0; i--) if (lines[i].kind === 'deposit' && lines[i].qty <= 0) lines.splice(i, 1);
-    const goods = lines.filter((l) => !l.kind || l.kind === 'helper' || l.kind === 'voucher').reduce((s, l) => s + l.price * l.qty, 0);
+    const goods = lines.filter((l) => !l.kind || l.kind === 'helper' || l.kind === 'voucher' || l.kind === 'loyalty').reduce((s, l) => s + l.price * l.qty, 0);
     if (goods < 0) throw httpError(400, 'Wertmarken sind mehr wert als die Getränke');
     return lines;
   }
@@ -340,7 +348,7 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
     const canUpdate = order.status === 'pending' || (order.status === 'cancelled' && r.status === 'paid');
     if (!canUpdate) return false;
     order.status = r.status === 'paid' ? 'paid' : 'failed';
-    if (order.status === 'paid') order.paidAt = new Date().toISOString();
+    if (order.status === 'paid') { order.paidAt = new Date().toISOString(); applyLoyalty(order); }
     order.sumup = {
       ...order.sumup,
       failureReason: r.failureReason || null,
@@ -498,6 +506,35 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
     };
   }
 
+  // ---------- Stempelkarte ----------
+  const loyaltyOk = (p) => { const l = db.settings.loyalty; return Boolean(l?.enabled) && p && (!l.categories || l.categories.includes(p.category || 'Sonstiges')); };
+  // Code aus Eingabe/QR („KASSE-STEMPEL:K7F3QX“ oder „k7f3qx“) holen
+  const normCode = (c) => { const t = String(c || '').toUpperCase().split(':').pop().replace(/[^0-9A-Z]/g, ''); return /^K[0-9A-Z]{5}$/.test(t) ? t : null; };
+  const findCard = (c) => { const code = normCode(c); return code ? db.loyaltyCards.find((x) => x.code === code) : null; };
+  // Stempel einer bezahlten Bestellung: bezahlte, berechtigte Getränke (Gratis-Getränke zählen nicht)
+  function loyaltyEarned(order) {
+    let n = 0;
+    for (const i of order.items) {
+      const p = i.productId && db.products.find((x) => x.id === i.productId);
+      if (!p || !loyaltyOk(p)) continue;
+      if (!i.kind) n += i.qty;
+      else if (['helper', 'voucher', 'loyalty'].includes(i.kind)) n -= i.qty;
+    }
+    return Math.max(0, n);
+  }
+  function applyLoyalty(order) {
+    if (order.status !== 'paid' || order.loyaltyApplied) return;
+    const earned = loyaltyEarned(order);
+    const card = order.loyaltyCode && db.loyaltyCards.find((x) => x.code === order.loyaltyCode);
+    if (!card) { if (earned) order.loyaltyHint = earned; return; }
+    const redeemed = order.items.filter((i) => i.kind === 'loyalty' && i.digital).reduce((t, i) => t + i.qty, 0);
+    card.stamps = Math.max(0, card.stamps - redeemed * (db.settings.loyalty?.stamps || 10)) + earned;
+    card.total = (card.total || 0) + earned;
+    card.redeemed = (card.redeemed || 0) + redeemed;
+    card.lastAt = new Date().toISOString();
+    order.loyaltyApplied = { earned, redeemed, after: card.stamps };
+  }
+
   // ---------- Wareneinsatz & Gewinn ----------
   const unitCost = (g) => {
     if (g?.batch) { // Mix: Kosten der Zutaten je Ansatz / Menge je Ansatz
@@ -529,7 +566,7 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
       if (rc.missing) p.incomplete = true;
     }
     for (const o of paid) for (const i of o.items) {
-      if (i.kind !== 'helper' && i.kind !== 'voucher') continue;
+      if (i.kind !== 'helper' && i.kind !== 'voucher' && i.kind !== 'loyalty') continue;
       if (i.productId && per[i.productId]) { per[i.productId].revenue += i.price * i.qty; per[i.productId].free += i.qty; }
       else otherDiscount += -i.price * i.qty;
     }
@@ -546,12 +583,14 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
     const sum = (arr) => arr.reduce((s, o) => s + o.total, 0);
     const cash = paid.filter((o) => o.method === 'cash');
     const card = paid.filter((o) => o.method === 'card');
+    let loyaltyQty = 0, loyaltyValue = 0;
     let helperQty = 0, helperValue = 0, voucherQty = 0, voucherValue = 0, tips = 0, tipsCash = 0, tipsCard = 0, happyQty = 0, happyDiscount = 0, split = 0;
     const { vat } = orderTotals(paid.flatMap((o) => o.items));
     const top = {};
     let depositIn = 0, depositOut = 0, depositDonated = 0, donatedCups = 0;
     for (const o of paid) { if (o.cashPart) split++; for (const i of o.items) {
       if (i.kind === 'helper') { helperQty += i.qty; helperValue += -i.price * i.qty; continue; }
+      if (i.kind === 'loyalty') { loyaltyQty += i.qty; loyaltyValue += -i.price * i.qty; continue; }
       if (i.kind === 'voucher') { voucherQty += i.qty; voucherValue += -i.price * i.qty; continue; }
       if (i.kind === 'tip') { tips += i.price; if (o.method === 'cash') tipsCash += i.price; else tipsCard += i.price; continue; }
       if (i.happyHour) { happyQty += i.qty; happyDiscount += (i.listPrice - i.price) * i.qty; }
@@ -585,7 +624,7 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
       total: sum(paid),
       cash: paid.reduce((s, o) => s + cashOf(o), 0),
       card: paid.reduce((s, o) => s + cardOf(o), 0),
-      helperQty, helperValue, voucherQty, voucherValue, tips, tipsCash, tipsCard, happyQty, happyDiscount, split,
+      helperQty, helperValue, voucherQty, voucherValue, loyaltyQty, loyaltyValue, tips, tipsCash, tipsCard, happyQty, happyDiscount, split,
       cashCount: cash.length,
       cardCount: card.length,
       average: paid.length ? Math.round(sum(paid) / paid.length) : 0,
@@ -646,7 +685,7 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
       average: count ? Math.round(total / count) : 0,
       depositIn: sum('depositIn'), depositOut: sum('depositOut'),
       depositDonated: sum('depositDonated'), donatedCups: sum('donatedCups'),
-      helperQty: sum('helperQty'), helperValue: sum('helperValue'), voucherQty: sum('voucherQty'), voucherValue: sum('voucherValue'),
+      helperQty: sum('helperQty'), helperValue: sum('helperValue'), loyaltyQty: sum('loyaltyQty'), loyaltyValue: sum('loyaltyValue'), voucherQty: sum('voucherQty'), voucherValue: sum('voucherValue'),
       tips: sum('tips'), tipsCash: sum('tipsCash'), tipsCard: sum('tipsCard'), happyQty: sum('happyQty'), happyDiscount: sum('happyDiscount'), split: sum('split'),
       cupsIssued, cupsReturned, cupsOpen: cupsIssued - cupsReturned,
       voided: sum('voided'), failed: sum('failed'),
@@ -685,12 +724,16 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
   }
 
   let display = { status: 'idle', at: 0, lines: [], total: 0 };
+  const seen = {}; // wann haben Bar-Display und Preistafel zuletzt nachgefragt (für den Generalprobe-Check)
   async function handle(method, path, body = {}, query = {}) {
     const seg = path.replace(/^\/?api\/?/, '').split('/').filter(Boolean).map(decodeURIComponent);
     const [res, id, action] = seg;
     body ||= {};
 
     if (res === 'health' && method === 'GET') return health();
+    if (res === 'kitchen' && method === 'GET') seen.bar = Date.now();
+    if (res === 'display' && method === 'GET') seen.board = Date.now();
+    if (res === 'presence' && method === 'GET') return { ...seen, now: Date.now() };
 
     // Kundenmonitor: aktueller Bon der Kasse für die Preistafel (nur im Speicher)
     if (res === 'display') {
@@ -737,6 +780,15 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
         }
         if (body.tipPrompt !== undefined) db.settings.tipPrompt = Boolean(body.tipPrompt);
         if (body.ageCheck !== undefined) db.settings.ageCheck = Boolean(body.ageCheck);
+        if (body.loyalty) {
+          const cur = db.settings.loyalty, b = body.loyalty;
+          const n = Math.round(Number(b.stamps));
+          db.settings.loyalty = {
+            enabled: b.enabled !== undefined ? Boolean(b.enabled) : cur.enabled,
+            stamps: Number.isFinite(n) && n >= 2 && n <= 50 ? n : cur.stamps,
+            categories: b.categories === undefined ? cur.categories : Array.isArray(b.categories) && b.categories.length ? b.categories.map((x) => String(x).slice(0, 40)).slice(0, 30) : null,
+          };
+        }
         if (body.board) {
           const b = body.board, txt = (v, n) => String(v ?? '').trim().slice(0, n);
           const ids = new Set(db.products.map((p) => p.id));
@@ -834,6 +886,13 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
           ...(cashPart ? { cashPart, cardAmount: total - cashPart } : {}),
         };
         if (cashPart) { const cs = openSession(); if (cs) order.cashSessionId = cs.id; }
+        if (body.loyaltyCode) {
+          const card = findCard(body.loyaltyCode);
+          if (!card) throw httpError(400, 'Stempelkarte nicht gefunden');
+          const need = items.filter((i) => i.kind === 'loyalty' && i.digital).reduce((t, i) => t + i.qty, 0) * (db.settings.loyalty?.stamps || 10);
+          if (need > card.stamps) throw httpError(400, `Auf der Karte sind nur ${card.stamps} Stempel`);
+          order.loyaltyCode = card.code;
+        } else if (items.some((i) => i.kind === 'loyalty' && i.digital)) throw httpError(400, 'Digitale Stempelkarte fehlt');
         if (offlineId) {
           // Zeitpunkt des Verkaufs übernehmen (max. 2 Tage zurück, nicht in der Zukunft)
           const at = Date.parse(body.offlineAt);
@@ -852,6 +911,7 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
           const cs = openSession();
           if (cs) order.cashSessionId = cs.id;
           order.status = 'paid';
+          applyLoyalty(order);
           order.paidAt = order.createdAt;
           db.orders.push(order);
           await save();
@@ -1513,6 +1573,28 @@ export function createCore({ db, save, payments, tz = 'Europe/Berlin', log = con
         c.closedAt = new Date().toISOString();
         await save();
         return cashSummary(c);
+      }
+    }
+
+    // ---------- Stempelkarte ----------
+    if (res === 'loyalty') {
+      if (method === 'GET' && !id) {
+        const cards = db.loyaltyCards;
+        return { settings: db.settings.loyalty, cards: cards.length, stamps: cards.reduce((t, c) => t + c.stamps, 0), redeemed: cards.reduce((t, c) => t + (c.redeemed || 0), 0) };
+      }
+      if (method === 'POST' && id === 'cards') {
+        const alpha = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+        let code;
+        do { code = 'K' + Array.from({ length: 5 }, () => alpha[Math.floor(Math.random() * alpha.length)]).join(''); } while (db.loyaltyCards.some((c) => c.code === code));
+        const card = { code, stamps: 0, total: 0, redeemed: 0, createdAt: new Date().toISOString() };
+        db.loyaltyCards.push(card);
+        await save();
+        return card;
+      }
+      if (method === 'GET' && id === 'cards' && action) {
+        const card = findCard(action);
+        if (!card) throw httpError(404, 'Stempelkarte nicht gefunden');
+        return card;
       }
     }
 

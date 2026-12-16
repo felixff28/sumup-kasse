@@ -465,6 +465,25 @@ textarea.input{height:auto;padding:10px 12px;min-height:70px;resize:vertical}
 body.dark .pi-warn{background:#3e1f1b;color:#f19a8f}
 .pi-ok{background:#d7efe9;color:var(--accent);border-radius:10px;padding:8px 12px;margin:10px 0 0;font-size:13px;font-weight:600}
 body.dark .pi-ok{background:#173a33;color:#7fd6c4}
+.gp-row{display:grid;grid-template-columns:28px 1fr;gap:8px;padding:9px 0;border-top:1px solid var(--line);align-items:start}
+.gp-row .ic{font-size:18px;line-height:1.2}
+.gp-row .t{font-weight:650}
+.gp-row .s{font-size:13px;color:var(--muted)}
+.gp-sum{display:flex;gap:14px;font-weight:700;margin:6px 0 10px;flex-wrap:wrap}
+.lc-box{background:var(--surface-2);border-radius:12px;padding:10px 12px;margin:8px 0}
+.lc-dots{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.lc-dots i{width:16px;height:16px;border-radius:50%;border:2px solid var(--accent);display:inline-block}
+.lc-dots i.on{background:var(--accent)}
+.lc-qr{display:flex;justify-content:center;margin:8px 0}
+.lc-qr img{width:180px;height:180px;image-rendering:pixelated;background:#fff;padding:8px;border-radius:8px}
+.stamp-sheet{display:grid;grid-template-columns:1fr 1fr;gap:6mm}
+.stamp-card{border:.6mm dashed #999;border-radius:3mm;padding:5mm;height:58mm;display:flex;flex-direction:column;justify-content:space-between;break-inside:avoid}
+.stamp-card h3{margin:0;font-size:14pt}
+.stamp-card .sub{font-size:9pt;color:#444}
+.stamp-card .circles{display:grid;grid-template-columns:repeat(5,1fr);gap:2.5mm}
+.stamp-card .circles span{aspect-ratio:1;border:.5mm solid #333;border-radius:50%;display:grid;place-items:center;font-size:8pt;color:#999}
+.stamp-card .circles span:last-child{background:#eee;font-weight:700;color:#111}
+.chg-tab td,.chg-tab th{padding:5px 4px}
 .scanbar{display:flex;gap:8px;margin:8px 0}
 .scanbar .input{height:42px}
 .scan-assign{background:var(--surface-2);border-radius:12px;padding:10px 12px;margin:6px 0}
@@ -508,7 +527,7 @@ body.dark .pi-ok{background:#173a33;color:#7fd6c4}
           <ul class="lines" id="lines"></ul>
           <div class="cart-foot">
             <input class="knote" id="kNote" placeholder="Notiz für die Bar (optional)" maxlength="200" hidden>
-            <div class="cart-extra" id="cartExtra" hidden><button class="ghost" id="btnHelper">👤 Helfergetränk</button><button class="ghost" id="btnVoucher">🎟 Wertmarke</button></div>
+            <div class="cart-extra" id="cartExtra" hidden><button class="ghost" id="btnHelper">👤 Helfergetränk</button><button class="ghost" id="btnVoucher">🎟 Wertmarke</button><button class="ghost" id="btnLoyalty" hidden>⭐ Stempelkarte</button></div>
             <div class="total-row"><span>Summe</span><strong class="num" id="total">0,00 €</strong></div>
             <div class="vat-note num" id="vatNote"></div>
             <div class="pay">
@@ -662,6 +681,24 @@ body.dark .pi-ok{background:#173a33;color:#7fd6c4}
         </div>
         </div>
 
+        <h2 class="sec">Generalprobe</h2>
+        <div class="panel">
+          <p class="hint" style="margin-top:0">Vor dem Fest (z. B. am Vorabend): prüft Pi, Software, WLAN, Uhrzeit, Sicherungen, SumUp, Kartenleser, Bondrucker, Bar-Display, Preistafel, Kasse und Bestände.</p>
+          <button class="btn primary" id="gpStart" style="width:100%">✓ Generalprobe starten</button>
+        </div>
+
+        <h2 class="sec">Stempelkarte</h2>
+        <div class="panel">
+          <label class="row" style="margin:0"><input type="checkbox" id="lcOn" style="width:20px;height:20px"> Stempelkarte nutzen</label>
+          <div id="lcCfg">
+            <label class="f"><span>Stempel für 1 Gratis-Getränk</span><input class="input num" id="lcN" inputmode="numeric" style="width:120px"></label>
+            <div class="f"><span class="hint" style="display:block;font-weight:600;margin-bottom:5px">Zählt für Kategorien</span><div class="row" id="lcCats" style="flex-wrap:wrap;gap:12px"></div></div>
+            <p class="hint num" id="lcStats"></p>
+            <div class="acts"><button class="btn sm" id="lcPrint">Papier-Stempelkarten drucken (A4)</button></div>
+            <p class="hint" style="margin-bottom:0"><b>Papier:</b> Nach dem Bezahlen zeigt die Kasse „Stempel geben: 2“. Volle Karte → im Bon „⭐ Stempelkarte“ → Getränk gratis. <b>Digital:</b> Gast bekommt einen Zettel mit QR-Code (Bondrucker) oder fotografiert den Code; beim nächsten Mal scannen – die Kasse stempelt automatisch.</p>
+          </div>
+        </div>
+
         <h2 class="sec">Raspberry Pi</h2>
         <div class="panel" id="piBody"><p class="hint">Lädt …</p></div>
 
@@ -783,6 +820,7 @@ body.dark .pi-ok{background:#173a33;color:#7fd6c4}
   </div>
   <div id="chefPi" hidden>
     <div class="lv-head"><h1>Raspberry Pi</h1></div>
+    <button class="btn primary" id="chefGp" style="width:100%;margin-top:12px">✓ Generalprobe starten</button>
     <div class="panel" id="chefPiBody" style="margin-top:12px"><p class="hint">Lädt …</p></div>
   </div>
   <div class="lv-foot" id="chefFoot" hidden><button class="btn sm" id="chefServer">Server einstellen</button><button class="btn sm" id="chefTheme">Hell/Dunkel</button></div>
@@ -823,6 +861,7 @@ body.dark .pi-ok{background:#173a33;color:#7fd6c4}
 <div id="printArea"></div>
 <div id="toast"></div>
 
+<script src="qrcode.js"></script>
 <script type="module">
 import { createCore, seedDb, createMockPayments, depositLabel, happyHourActive, priceOf, voucherCfg } from './core.js';
 
@@ -1131,6 +1170,289 @@ async function openAbrechnung() {
   };
 }
 $('#evDoc').onclick = () => openAbrechnung();
+
+// ---------------- Stempelkarte ----------------
+const loyaltyOkP = (p) => { const l = state.settings.loyalty; return Boolean(l?.enabled && p && (!l.categories || l.categories.includes(p.category || 'Sonstiges'))); };
+const lcQrText = (code) => `KASSE-STEMPEL:${code}`;
+function qrImg(text, cell = 6) {
+  try { const q = qrcode(0, 'M'); q.addData(text); q.make(); return `<img alt="QR" src="${q.createDataURL(cell, 2)}">`; } catch { return ''; }
+}
+function loyaltyDoneHtml(order) {
+  if (!state.settings.loyalty?.enabled) return '';
+  const N = state.settings.loyalty.stamps;
+  if (order.loyaltyApplied) {
+    const a = order.loyaltyApplied, lc = state.lastLoyalty;
+    return `<div class="lc-box" style="text-align:left"><b>⭐ Stempelkarte ${esc(order.loyaltyCode)}</b>
+      <div class="hint num">${a.redeemed ? `${a.redeemed}× eingelöst · ` : ''}+${a.earned} Stempel → jetzt <b>${a.after}/${N}</b>${a.after >= N ? ' – nächstes Getränk gratis!' : ''}</div>
+      <div class="lc-dots">${Array.from({ length: N }, (_, i) => `<i class="${i < Math.min(a.after, N) ? 'on' : ''}"></i>`).join('')}</div>
+      ${lc?.isNew ? `<div class="lc-qr" id="lcDoneQr"></div><p class="hint" style="text-align:center;margin:0">Neue Karte: Gast fotografiert den Code oder bekommt ihn gedruckt.</p>` : ''}
+      <button class="btn sm" data-x="lcprint" style="width:100%;margin-top:8px">Karte drucken</button></div>`;
+  }
+  if (order.loyaltyHint) return `<div class="lc-box"><b>⭐ Stempel geben: ${order.loyaltyHint}</b><div class="hint">auf die Papier-Stempelkarte des Gastes</div></div>`;
+  return '';
+}
+function printLoyaltyCard(code, stamps) {
+  const N = state.settings.loyalty.stamps, shop = state.settings.shopName || 'Kasse';
+  const pr = printerInfo();
+  if (pr) {
+    return btPrintLines([
+      { text: shop, align: 'c', bold: true }, { text: 'STEMPELKARTE', align: 'c', bold: true, big: true }, { feed: 1 },
+      { qr: lcQrText(code) }, { text: code, align: 'c', big: true, bold: true }, { feed: 1 },
+      { text: `Stempel: ${stamps}/${N}`, align: 'c' },
+      { text: `${N} Stempel = 1 Getraenk gratis`, align: 'c' }, { text: 'Bei jeder Bestellung vorzeigen', align: 'c' },
+    ]);
+  }
+  $('#printArea').innerHTML = `<div class="receipt num"><div class="c"><b>${esc(shop)}</b></div><div class="c"><b>STEMPELKARTE</b></div>
+    <div class="c">${qrImg(lcQrText(code), 5)}</div><div class="c"><b style="font-size:20px">${esc(code)}</b></div>
+    <div class="c">Stempel: ${stamps}/${N}</div><div class="c">${N} Stempel = 1 Getränk gratis</div><div class="c">Bei jeder Bestellung vorzeigen</div></div>`;
+  printNow();
+}
+async function openLoyaltySheet() {
+  const N = state.settings.loyalty.stamps;
+  const elig = () => state.cart.filter((l) => l.productId && loyaltyOkP(state.products.find((p) => p.id === l.productId)));
+  const freeQty = (pid) => state.cart.filter((l) => (l.helper || l.voucherFor || l.loyaltyFor) === pid).reduce((t, l) => t + l.qty, 0);
+  const addFree = (pid, digital) => {
+    const p = state.products.find((x) => x.id === pid);
+    const have = state.cart.filter((l) => l.productId === pid).reduce((t, l) => t + l.qty, 0);
+    if (freeQty(pid) >= have) return toast('Dieses Getränk ist schon gratis', true);
+    if (digital) {
+      const used = state.cart.filter((l) => l.loyaltyFor && l.digital).reduce((t, l) => t + l.qty, 0);
+      if ((used + 1) * N > state.loyalty.stamps) return toast('Nicht genug Stempel auf der Karte', true);
+    }
+    const key = `l_${pid}${digital ? 'd' : ''}`;
+    const line = state.cart.find((l) => l.key === key);
+    if (line) line.qty++; else state.cart.push({ key, loyaltyFor: pid, digital, productId: null, name: `Stempelkarte (${p.name})`, price: -curPrice(p), vat: p.vat, qty: 1 });
+    renderCart();
+  };
+  const draw = () => {
+    const lc = state.loyalty;
+    const usable = lc ? Math.floor(lc.stamps / N) - state.cart.filter((l) => l.loyaltyFor && l.digital).reduce((t, l) => t + l.qty, 0) : 0;
+    openSheet(`<h3>⭐ Stempelkarte</h3>
+      ${lc ? `<div class="lc-box"><div class="row between"><b>Karte ${esc(lc.code)}${lc.isNew ? ' (neu)' : ''}</b><a href="#" data-x="detach" onclick="return false" style="color:var(--muted)">entfernen</a></div>
+          <div class="hint num">${lc.stamps}/${N} Stempel – dieser Verkauf wird automatisch gestempelt</div>
+          <div class="lc-dots">${Array.from({ length: N }, (_, i) => `<i class="${i < Math.min(lc.stamps, N) ? 'on' : ''}"></i>`).join('')}</div>
+          ${usable > 0 ? `<p style="margin:8px 0 4px"><b>Karte voll – Gratis-Getränk wählen:</b></p>${elig().map((l) => `<button class="btn sm" data-free="${esc(l.productId)}" data-dig="1" style="margin:3px">${esc(l.name)} gratis</button>`).join('')}` : ''}</div>`
+        : `<p class="hint" style="margin-top:0"><b>Digitale Karte:</b> QR-Code des Gastes scannen oder Code (z. B. K7F3QX) eintippen.</p>
+          ${scanBarHtml('lcScan')}
+          <button class="btn sm" data-x="new" style="width:100%">Neue digitale Karte für diesen Gast</button>`}
+      <hr style="border:0;border-top:1px solid var(--line);margin:14px 0 10px">
+      <p class="hint" style="margin:0 0 6px"><b>Papierkarte voll?</b> Karte einsammeln und Getränk gratis stellen:</p>
+      ${elig().map((l) => `<button class="btn sm" data-free="${esc(l.productId)}" style="margin:3px">${esc(l.name)} gratis</button>`).join('') || '<span class="hint">Kein passendes Getränk im Bon.</span>'}
+      <div class="actions"><button class="btn primary" data-x="ok">Fertig</button></div>`);
+    if (!lc) bindScanBar2();
+    $('#sheet').onclick = onClick;
+  };
+  const attach = async (raw) => {
+    try {
+      const t = String(raw || '').toUpperCase().split(':').pop().replace(/[^0-9A-Z]/g, '');
+      const code = /^K[0-9A-Z]{5}$/.test(t) ? t : null;
+      if (!code) return toast('Kein gültiger Stempelkarten-Code', true);
+      const c = await api.call('GET', `api/loyalty/cards/${code}`);
+      state.loyalty = { code: c.code, stamps: c.stamps };
+      renderCart(); draw();
+    } catch (err) { toast(err.message, true); }
+  };
+  const bindScanBar2 = () => {
+    const inp = $('#lcScan');
+    inp.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); attach(inp.value); } };
+    const cam = $('[data-cam="lcScan"]');
+    if (cam) cam.onclick = async (e) => { e.stopPropagation(); const c = await camScan(); if (c) attach(c); };
+    setTimeout(() => inp.focus(), 60);
+  };
+  const onClick = async (e) => {
+    const f = e.target.closest('[data-free]');
+    if (f) { addFree(f.dataset.free, f.dataset.dig === '1'); toast('Gratis-Getränk eingetragen'); return draw(); }
+    const x = e.target.closest('[data-x]')?.dataset.x;
+    if (x === 'ok') return closeSheet();
+    if (x === 'detach') { state.loyalty = null; state.cart = state.cart.filter((l) => !(l.loyaltyFor && l.digital)); renderCart(); return draw(); }
+    if (x === 'new') {
+      try { const c = await api.call('POST', 'api/loyalty/cards'); state.loyalty = { code: c.code, stamps: 0, isNew: true }; renderCart(); draw(); toast(`Neue Karte ${c.code} – nach dem Bezahlen QR zeigen/drucken`); }
+      catch (err) { toast(err.message, true); }
+    }
+  };
+  draw();
+}
+$('#btnLoyalty').onclick = () => openLoyaltySheet();
+function renderLoyaltySettings() {
+  const l = state.settings.loyalty || { enabled: false, stamps: 10, categories: null };
+  $('#lcOn').checked = Boolean(l.enabled);
+  $('#lcCfg').style.display = l.enabled ? '' : 'none';
+  $('#lcN').value = l.stamps;
+  const cats = [...new Set(state.products.map((p) => p.category || 'Sonstiges'))];
+  $('#lcCats').innerHTML = cats.map((c) => `<label class="row" style="gap:6px"><input type="checkbox" data-lccat="${esc(c)}" ${!l.categories || l.categories.includes(c) ? 'checked' : ''} style="width:20px;height:20px">${esc(c)}</label>`).join('');
+  api.call('GET', 'api/loyalty').then((r) => { $('#lcStats').textContent = r.cards ? `${r.cards} digitale Karten · ${r.stamps} offene Stempel · ${r.redeemed}× eingelöst` : ''; }).catch(() => {});
+}
+const saveLoyalty = () => {
+  const all = $$('[data-lccat]'), on = all.filter((c) => c.checked).map((c) => c.dataset.lccat);
+  return saveExtra({ loyalty: { enabled: $('#lcOn').checked, stamps: Number($('#lcN').value) || 10, categories: on.length === all.length ? null : on } }).then(renderLoyaltySettings);
+};
+$('#lcOn').onchange = saveLoyalty;
+$('#lcN').onchange = saveLoyalty;
+$('#lcCats').onchange = saveLoyalty;
+$('#lcPrint').onclick = () => {
+  const N = state.settings.loyalty.stamps, shop = state.settings.shopName || '';
+  const card = `<div class="stamp-card"><div><h3>⭐ Stempelkarte</h3><div class="sub">${esc(shop)}</div></div>
+    <div class="circles">${Array.from({ length: N }, (_, i) => `<span>${i === N - 1 ? 'GRATIS' : i + 1}</span>`).join('')}</div>
+    <div class="sub">Pro Getränk ein Stempel · ${N}. Getränk gratis</div></div>`;
+  printDoc(`<div class="doc"><div class="stamp-sheet">${card.repeat(8)}</div></div>`);
+};
+
+// ---------------- Generalprobe ----------------
+async function runGeneralprobe() {
+  openSheet(`<h3>Generalprobe</h3><p class="hint">Prüfe …</p>`);
+  const R = [];
+  const add = (st, t, s = '', act = '') => R.push({ st, t, s, act });
+  const ago = (ms) => Math.round((Date.now() - ms) / 60000);
+  // 1. Pi / Server
+  let h = null, ms = 0;
+  if (!api.remote) add('warn', 'Kein Kassen-Server', 'Dieses Gerät läuft im Demo- bzw. lokalen Modus. Für das Fest mit dem Pi verbinden.');
+  else {
+    const t0 = performance.now();
+    try { h = await api.call('GET', 'api/health'); ms = Math.round(performance.now() - t0); add(ms < 800 ? 'ok' : 'warn', 'Pi erreichbar', `Antwortzeit ${ms} ms${ms >= 800 ? ' – WLAN langsam?' : ''}`); }
+    catch { add('fail', 'Pi nicht erreichbar', 'Pi an? Im selben WLAN?'); }
+  }
+  let st = null;
+  if (h && api.remote) {
+    try { st = await api.call('GET', 'api/system/status'); } catch { add('warn', 'Pi-Software veraltet', 'Statusanzeige fehlt – einmal per ssh aktualisieren.'); }
+  }
+  if (st) {
+    add(st.updateAvailable ? 'warn' : st.latest ? 'ok' : 'info', st.updateAvailable ? 'Neue Kassen-Version verfügbar' : 'Kassen-Software', st.updateAvailable ? `Einstellungen → Raspberry Pi → Aktualisieren${st.latest?.message ? ` (${st.latest.message})` : ''}` : `Version ${st.version?.commit || '?'}${st.latest ? ' – aktuell' : ' (kein Internet zum Prüfen)'}`);
+    add(st.wifi ? (st.wifi.signal >= 50 ? 'ok' : 'warn') : st.ips.length ? 'ok' : 'fail', 'Netzwerk', st.wifi ? `WLAN „${st.wifi.ssid}“, Signal ${st.wifi.signal} %${st.wifi.signal < 50 ? ' – Router näher an den Stand?' : ''}` : st.ips.length ? 'Kabel' : 'keine Verbindung');
+    if (st.now) { const d = Math.round(Math.abs(st.now - Date.now()) / 1000); add(d < 120 ? 'ok' : 'fail', 'Uhrzeit', d < 120 ? 'Pi und Gerät stimmen überein' : `Pi weicht ${Math.round(d / 60)} min ab – Berichte/Tage wären falsch. Pi neu starten oder Internet geben.`); }
+    add(st.lastBackup && ago(st.lastBackup) < 60 ? 'ok' : 'warn', 'Sicherung auf SD-Karte', st.lastBackup ? `zuletzt vor ${ago(st.lastBackup)} min` : 'noch keine');
+    add(st.usbBackup?.includes(' ok ') ? 'ok' : 'info', 'USB-Sicherung', st.usbBackup?.includes(' ok ') ? `zuletzt ${new Date(Date.parse(st.usbBackup.split(' ')[0])).toLocaleString('de-DE')}` : 'kein Stick „KASSE“ – empfohlen für das Fest');
+    for (const w of st.warnings) if (!/Sicherung|WLAN|Netzwerk/.test(w)) add('fail', 'Pi-Warnung', w);
+    if (st.disk) add(st.disk.free / st.disk.total > 0.15 ? 'ok' : 'warn', 'Speicherkarte', `${String(Math.round(st.disk.free / 1e9 * 10) / 10).replace('.', ',')} GB frei`);
+  }
+  // 2. Zahlung
+  if (h) {
+    if (isApp) {
+      const x = appInfo();
+      add(x.loggedIn ? 'ok' : 'fail', 'SumUp angemeldet', x.loggedIn ? 'Kartenzahlung bereit' : 'Einstellungen → SumUp → Anmelden', x.loggedIn ? '' : 'login');
+      if (x.loggedIn) add(x.readerConnected ? 'ok' : 'warn', 'Kartenleser', x.readerConnected ? 'verbunden' : 'Solo Lite einschalten und unter Einstellungen → Kartenleser verbinden');
+      add(x.missingPermissions?.length ? 'warn' : 'ok', 'Berechtigungen', x.missingPermissions?.length ? `fehlt: ${x.missingPermissions.join(', ')}` : 'Standort & Bluetooth erlaubt');
+    } else add(h.mode === 'demo' ? 'warn' : 'ok', 'Kartenzahlung', h.mode === 'demo' ? 'Server im Demo-Modus – Karte nur simuliert. Für echte Zahlungen die Android-App nutzen.' : `Modus: ${h.mode}`);
+  }
+  // 3. Drucker
+  const pr = printerInfo();
+  add(pr ? 'info' : 'info', 'Bondrucker', pr ? `${pr.name} – Testdruck machen und prüfen` : 'keiner eingerichtet (optional)', pr ? 'testprint' : '');
+  // 4. Geräte online
+  if (h && api.remote) {
+    try {
+      const pz = await api.call('GET', 'api/presence');
+      const on = (t) => t && pz.now - t < 90000;
+      add(on(pz.bar) ? 'ok' : 'warn', 'Bar-Display', on(pz.bar) ? 'online' : 'nicht offen – Tablet an der Bar mit …/#bar öffnen');
+      add(on(pz.board) ? 'ok' : 'info', 'Preistafel', on(pz.board) ? 'online' : 'nicht offen (optional, …/#preise)');
+    } catch {}
+  }
+  // 5. Kasse & Daten
+  try {
+    const c = await api.call('GET', 'api/cash');
+    add(c.session ? 'ok' : 'info', 'Kasse', c.session ? `geöffnet, Soll ${eur(c.session.expected)}` : 'noch geschlossen – vor dem Start mit Wechselgeld öffnen (🪙 Wechselgeld-Planer)');
+  } catch {}
+  const act = state.products.filter((p) => p.active !== false);
+  add(act.length ? 'ok' : 'fail', 'Artikel', `${act.length} aktiv${act.some((p) => !p.price) ? ' – Achtung: Artikel mit 0 € dabei' : ''}`);
+  try {
+    await loadIngredients();
+    const ing = state.ingredients || [];
+    if (ing.length) {
+      const untracked = ing.filter((g) => g.remaining == null && !g.batch).length, low = ing.filter((g) => g.low);
+      const noRecipe = act.filter((p) => !p.recipe?.length && !p.depositId).length;
+      add(low.length ? 'warn' : untracked ? 'info' : 'ok', 'Zutaten', `${low.length ? `knapp: ${low.slice(0, 4).map((g) => g.name).join(', ')}` : 'Bestand ok'}${untracked ? ` · ${untracked} ohne Bestand` : ''}${noRecipe ? ` · ${noRecipe} Artikel ohne Rezept` : ''}`);
+    }
+  } catch {}
+  if (depTypes().length) {
+    try { const cu = await api.call('GET', 'api/cups'); add(cu.stock ? (cu.stock.low ? 'warn' : 'ok') : 'info', 'Becher', cu.stock ? `${cu.stock.atStand} am Stand von ${cu.stock.owned}` : 'Becher-Bestand nicht eingetragen (optional)'); } catch {}
+  }
+  if (queue().length) add('warn', 'Offline-Verkäufe', `${queue().length} warten noch auf den Server`);
+  const n = (k) => R.filter((r) => r.st === k).length;
+  const ico = { ok: '✅', warn: '⚠️', fail: '❌', info: 'ℹ️' };
+  openSheet(`<h3>Generalprobe</h3>
+    <div class="gp-sum"><span>✅ ${n('ok')} in Ordnung</span><span>⚠️ ${n('warn')} Hinweise</span><span>❌ ${n('fail')} Fehler</span></div>
+    ${n('fail') ? '<div class="pi-warn">Bitte die ❌-Punkte vor dem Fest beheben.</div>' : n('warn') ? '' : '<div class="pi-ok">Alles bereit fürs Fest 🍹</div>'}
+    <div style="margin-top:10px">${R.map((r) => `<div class="gp-row"><span class="ic">${ico[r.st]}</span><div><div class="t">${esc(r.t)}</div><div class="s">${esc(r.s)}</div>
+      ${r.act === 'testprint' ? '<button class="btn sm" data-gp="testprint" style="margin-top:6px">Testdruck</button>' : r.act === 'login' ? '<button class="btn sm" data-gp="login" style="margin-top:6px">Bei SumUp anmelden</button>' : ''}</div></div>`).join('')}</div>
+    <div class="actions two"><button class="btn" data-gp="again">Erneut prüfen</button><button class="btn primary" data-gp="close">Schließen</button></div>`);
+  $('#sheet').onclick = (e) => {
+    const a = e.target.closest('[data-gp]')?.dataset.gp;
+    if (a === 'close') closeSheet();
+    if (a === 'again') runGeneralprobe();
+    if (a === 'testprint') { const c = printerInfo()?.cols || 32; btPrintLines([{ text: state.settings.shopName || 'Kasse', align: 'c', bold: true, big: true }, { text: 'Generalprobe – Testdruck', align: 'c' }, { text: '-'.repeat(c) }, { text: 'Umlaute: ä ö ü ß  Preis 7,50 €' }, { text: new Date().toLocaleString('de-DE'), align: 'c' }]); }
+    if (a === 'login') { closeSheet(); AP.login?.(); }
+  };
+}
+$('#gpStart').onclick = () => runGeneralprobe();
+$('#chefGp').onclick = () => runGeneralprobe();
+
+// ---------------- Wechselgeld-Planer ----------------
+const CHG_DENOMS = [2000, 1000, 500, 200, 100, 50, 20, 10, 5, 2, 1];
+const ROLL = { 200: 25, 100: 25, 50: 40, 20: 40, 10: 40, 5: 50, 2: 50, 1: 50 };
+function changeSplit(amount, acc) { for (const d of CHG_DENOMS) { const n = Math.floor(amount / d); if (n) { acc[d] = (acc[d] || 0) + n; amount -= n * d; } } }
+async function openChangePlanner() {
+  // Basis: echte Barzahlungen des letzten Verkaufstags, sonst Annahme aus den Preisen
+  let hist = [], lastDay = null;
+  try {
+    const u = await api.call('GET', 'api/usage?last=1');
+    if (u.salesDays && u.from) { lastDay = u.from; hist = (await api.call('GET', `api/orders?date=${u.from}`)).filter((o) => o.status === 'paid' && o.method === 'cash' && o.total > 0 && o.cash); }
+  } catch {}
+  let factor = 1, share = 0.35, expected = Number(lsGet('pos-chg-n') || 150);
+  const prods = state.products.filter((p) => p.active !== false && p.price > 0);
+  const draw = () => {
+    const demand = {};
+    let n;
+    if (hist.length) {
+      n = Math.round(hist.length * factor);
+      for (const o of hist) changeSplit(o.cash.change, demand);
+      for (const d in demand) demand[d] *= factor;
+    } else {
+      n = Math.round(expected * factor);
+      // Annahme: je Bon 1–3 Getränke (60/30/10 %), 80 % zahlen mit dem nächsten Schein, 20 % passend
+      for (const p of prods) {
+        const unit = p.price + (depOf(p.id)?.amount || 0);
+        for (const [q, w] of [[1, 0.6], [2, 0.3], [3, 0.1]]) {
+          const t = unit * q, note = [500, 1000, 2000, 5000].find((x) => x >= t) || 5000, acc = {};
+          changeSplit(note - t, acc);
+          for (const d in acc) demand[d] = (demand[d] || 0) + acc[d] * w * 0.8 * n / prods.length;
+        }
+      }
+    }
+    // Startbestand: gut ein Drittel des Tagesbedarfs (Gäste zahlen auch Münzen ein); Münzen auf ganze Rollen
+    const rows = CHG_DENOMS.map((d) => {
+      let cnt = Math.ceil((demand[d] || 0) * share);
+      let rolls = null;
+      if (ROLL[d] && cnt) { rolls = Math.max(1, Math.round(cnt / ROLL[d])); cnt = rolls * ROLL[d]; }
+      return { d, cnt, rolls };
+    }).filter((r) => r.cnt);
+    const total = rows.reduce((t, r) => t + r.d * r.cnt, 0);
+    openSheet(`<h3>🪙 Wechselgeld-Planer</h3>
+      <p class="hint" style="margin-top:0">${hist.length ? `Basis: ${hist.length} Barzahlungen am ${dayLabel(lastDay)} – so viel Rückgeld wurde wirklich gebraucht.` : `Noch keine Barverkäufe – Annahme aus euren Preisen (inkl. Pfand) für <input class="input num" id="chgN" value="${expected}" style="width:70px;height:32px;display:inline-block;padding:2px 6px"> Barzahlungen.`}</p>
+      <div class="hint" style="font-weight:600;margin-bottom:6px">Erwarteter Andrang</div>
+      <div class="seg" style="margin-bottom:8px">${[[0.75, 'weniger'], [1, 'gleich'], [1.25, 'mehr'], [1.5, 'viel mehr']].map(([f, t]) => `<button data-f="${f}" class="${f === factor ? 'on' : ''}">${t}</button>`).join('')}</div>
+      <div class="seg" style="margin-bottom:10px">${[[0.25, 'knapp'], [0.35, 'normal'], [0.5, 'großzügig']].map(([f, t]) => `<button data-s="${f}" class="${f === share ? 'on' : ''}">${t}</button>`).join('')}</div>
+      <table class="htable num chg-tab"><tr><th>Wert</th><th>Stück</th><th class="opt">Rollen</th><th>Betrag</th></tr>
+        ${rows.map((r) => `<tr><td><b>${r.d >= 500 ? `${r.d / 100} €-Schein` : eur(r.d)}</b></td><td>${r.cnt}</td><td class="opt">${r.rolls ? `${r.rolls} × ${ROLL[r.d]}` : ''}</td><td>${eur(r.d * r.cnt)}</td></tr>`).join('')}
+        <tr><td><b>Summe</b></td><td></td><td class="opt"></td><td><b>${eur(total)}</b></td></tr></table>
+      <p class="hint">Für ca. ${n} Barzahlungen. Die Bank gibt Münzen meist in Rollen aus (z. B. 50 ct = 40 Stück).</p>
+      <div class="actions two"><button class="btn" data-x="print">Drucken (für die Bank)</button><button class="btn primary" data-x="use">Als Anfangsbestand übernehmen</button></div>
+      <div class="actions"><button class="btn" data-x="close">Schließen</button></div>`);
+    const nIn = $('#chgN');
+    if (nIn) nIn.onchange = () => { expected = Math.max(10, Math.min(5000, Number(nIn.value) || 150)); lsSet('pos-chg-n', String(expected)); draw(); };
+    $('#sheet').onclick = (e) => {
+      const f = e.target.closest('[data-f]')?.dataset.f; if (f) { factor = Number(f); return draw(); }
+      const sh = e.target.closest('[data-s]')?.dataset.s; if (sh) { share = Number(sh); return draw(); }
+      const x = e.target.closest('[data-x]')?.dataset.x;
+      if (x === 'close') closeSheet();
+      if (x === 'use') { closeSheet(); if ($('#openAmt')) { $('#openAmt').value = moneyStr(total); toast(`Anfangsbestand ${eur(total)} eingetragen – nach dem Einzählen „Kasse öffnen“`); } }
+      if (x === 'print') {
+        $('#printArea').innerHTML = `<div class="receipt num"><div class="c"><b>${esc(state.settings.shopName || 'Kasse')}</b></div><div class="c"><b>WECHSELGELD</b></div><hr>
+          ${rows.map((r) => `<div class="r"><span>${r.d >= 500 ? `${r.d / 100} EUR Schein` : eur(r.d)}${r.rolls ? ` (${r.rolls} Rolle${r.rolls > 1 ? 'n' : ''})` : ''}</span><span>${r.cnt} St.</span></div>`).join('')}
+          <hr><div class="r tot"><span>SUMME</span><span>${eur(total)}</span></div></div>`;
+        printNow();
+      }
+    };
+  };
+  draw();
+}
 
 // ---------------- Absturzbericht der Android-App ----------------
 function showCrashReport() {
@@ -1506,13 +1828,14 @@ function syncCart() {
     have[l.productId] = (have[l.productId] || 0) + l.qty;
   }
   for (const l of state.cart) {
-    const pid = l.helper || l.voucherFor;
+    const pid = l.helper || l.voucherFor || l.loyaltyFor;
     if (!pid) continue;
     const p = state.products.find((x) => x.id === pid);
     if (p) l.price = -curPrice(p) - (l.helper ? depOf(p.id)?.amount || 0 : 0); // Helfer: Getränk + Pfand gratis
     l.qty = Math.min(l.qty, Math.max(0, have[pid] || 0));
     have[pid] = (have[pid] || 0) - l.qty;
   }
+  if (!state.cart.length) state.loyalty = null;
   const vOff = voucherCfg(state.settings).mode === 'off';
   state.cart = state.cart.filter((l) => l.qty > 0 && !(vOff && (l.voucher || l.voucherFor)));
 }
@@ -1525,8 +1848,8 @@ function renderCart() {
   else lines.innerHTML = state.cart.map((l) => {
     const d = l.productId ? depOf(l.productId) : null;
     return `
-    <li class="line ${l.depositReturn || l.depositDonate ? 'ret' : ''} ${l.helper || l.voucherFor || l.voucher ? 'free' : ''}" data-key="${esc(l.key)}">
-      <div><div class="nm">${esc(l.name)}</div><div class="sub num">${l.helper ? (depOf(l.helper) ? 'gratis für Helfer, ohne Pfand' : 'gratis für Helfer') : l.voucherFor ? 'mit Wertmarke bezahlt' : l.voucher ? `${eur(-l.price)} je Marke` : l.depositDonate ? `Becher zurück · ${eur(l.donation * l.qty)} gespendet` : l.depositReturn ? `${eur(-l.price)} je Stück` : `${eur(l.price)}${d ? ` + ${eur(d.amount)} Pfand` : ''}${noVat() ? '' : ` · ${l.vat} % MwSt`}`}</div></div>
+    <li class="line ${l.depositReturn || l.depositDonate ? 'ret' : ''} ${l.helper || l.voucherFor || l.voucher || l.loyaltyFor ? 'free' : ''}" data-key="${esc(l.key)}">
+      <div><div class="nm">${esc(l.name)}</div><div class="sub num">${l.loyaltyFor ? `Stempelkarte voll${l.digital ? ' (digital)' : ''} – gratis` : l.helper ? (depOf(l.helper) ? 'gratis für Helfer, ohne Pfand' : 'gratis für Helfer') : l.voucherFor ? 'mit Wertmarke bezahlt' : l.voucher ? `${eur(-l.price)} je Marke` : l.depositDonate ? `Becher zurück · ${eur(l.donation * l.qty)} gespendet` : l.depositReturn ? `${eur(-l.price)} je Stück` : `${eur(l.price)}${d ? ` + ${eur(d.amount)} Pfand` : ''}${noVat() ? '' : ` · ${l.vat} % MwSt`}`}</div></div>
       <div class="amt num">${eur(lineUnit(l) * l.qty)}</div>
       <div>${l.depositReturn ? `<button class="ghost don-t" data-don="${esc(l.key)}">♥ ${l.qty > 1 ? '1 Becher ' : ''}spenden</button>`
         : l.depositDonate ? `<button class="ghost don-t" data-don="${esc(l.key)}">↩ ${l.qty > 1 ? '1 Becher ' : ''}doch auszahlen</button>` : ''}</div>
@@ -1552,6 +1875,8 @@ function renderCart() {
   $('#cartBar').classList.toggle('hidden', !count);
   $('#cartExtra').hidden = !state.cart.some((l) => l.productId);
   $('#btnVoucher').hidden = voucherCfg(state.settings).mode === 'off';
+  $('#btnLoyalty').hidden = !state.settings.loyalty?.enabled || !state.cart.some((l) => l.productId && loyaltyOkP(state.products.find((p) => p.id === l.productId)));
+  $('#btnLoyalty').textContent = state.loyalty ? `⭐ ${state.loyalty.code} · ${state.loyalty.stamps}/${state.settings.loyalty.stamps}` : '⭐ Stempelkarte';
   $('#kNote').hidden = !state.cart.some((l) => l.productId && state.products.find((p) => p.id === l.productId)?.kitchen);
   $('#cartCount').textContent = count;
   $('#cartBarTotal').textContent = eur(total);
@@ -1727,6 +2052,7 @@ const kitchenNote = () => ($('#kNote').hidden ? '' : $('#kNote').value.trim());
 const orderItems = (tip) => [...state.cart.map((l) => l.productId ? { productId: l.productId, qty: l.qty }
   : l.helper ? { helper: l.helper, qty: l.qty }
   : l.voucherFor ? { voucherFor: l.voucherFor, qty: l.qty }
+  : l.loyaltyFor ? { loyaltyFor: l.loyaltyFor, qty: l.qty, ...(l.digital ? { digital: true } : {}) }
   : l.voucher ? { voucher: true, qty: l.qty }
   : l.depositReturn ? { depositReturn: l.depositReturn, qty: l.qty }
   : l.depositDonate ? { depositDonate: l.depositDonate, qty: l.qty }
@@ -1768,7 +2094,7 @@ function dispDone(order) {
     number: order.kitchen ? order.number : null, pickup: Boolean(order.kitchen) });
   disp.doneUntil = Date.now() + 20000;
 }
-function finishSale() { state.payOpts = null; state.ageOk = false; clearTimeout(state.ingT); state.ingT = setTimeout(() => { loadIngredients().then(renderCatalog); if (depTypes().length) loadCupStock(); }, 1500); if (state.ingredients.length) setTimeout(loadIngredients, 300); $('#kNote').value = ''; state.cart = []; renderCart(); renderCatalog(); document.body.classList.remove('cart-open'); }
+function finishSale() { state.lastLoyalty = state.loyalty; state.loyalty = null; state.payOpts = null; state.ageOk = false; clearTimeout(state.ingT); state.ingT = setTimeout(() => { loadIngredients().then(renderCatalog); if (depTypes().length) loadCupStock(); }, 1500); if (state.ingredients.length) setTimeout(loadIngredients, 300); $('#kNote').value = ''; state.cart = []; renderCart(); renderCatalog(); document.body.classList.remove('cart-open'); }
 
 // Barzahlung
 $('#payCash').onclick = async () => {
@@ -1816,7 +2142,7 @@ $('#payCash').onclick = async () => {
       e.target.disabled = true;
       try {
         // offlineId dient auch online als Schlüssel gegen doppelte Buchung (falls die Antwort verloren geht)
-        const body = { items: orderItems(tip), kitchenNote: kitchenNote(), method: 'cash', cashGiven: g, offlineId: 'off-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7) };
+        const body = { items: orderItems(tip), kitchenNote: kitchenNote(), method: 'cash', cashGiven: g, ...(state.loyalty ? { loyaltyCode: state.loyalty.code } : {}), offlineId: 'off-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7) };
         let order;
         try { order = await api.call('POST', 'api/orders', body); }
         catch (err) { if (!err.offline) throw err; order = offlineSale(body, g, tip); }
@@ -1851,7 +2177,7 @@ function startCard(opts) {
     if (e.target.closest('[data-x=cancel]')) { closeSheet(); state.payOpts = null; }
   };
 }
-const cardBody = () => ({ items: orderItems(state.payOpts?.tip || 0), kitchenNote: kitchenNote(), method: 'card', ...(state.payOpts?.cashPart ? { cashPart: state.payOpts.cashPart } : {}) });
+const cardBody = () => ({ items: orderItems(state.payOpts?.tip || 0), kitchenNote: kitchenNote(), method: 'card', ...(state.payOpts?.cashPart ? { cashPart: state.payOpts.cashPart } : {}), ...(state.loyalty ? { loyaltyCode: state.loyalty.code } : {}) });
 async function cardPay() {
   const po = state.payOpts || {};
   const total = cartTotal() + (po.tip || 0) - (po.cashPart || 0);
@@ -1894,7 +2220,9 @@ async function cardPay() {
 // ---------------- Solo Lite: Übergabe an die SumUp-App (Payment Switch) ----------------
 const isSimulated = () => api.demo || state.health?.mode !== 'live';
 function restoreCart(order) {
-  state.cart = order.items.filter((i) => i.kind !== 'deposit' && i.kind !== 'tip').map((i, n) => i.kind === 'helper' || (i.kind === 'voucher' && i.productId)
+  state.cart = order.items.filter((i) => i.kind !== 'deposit' && i.kind !== 'tip').map((i, n) => i.kind === 'loyalty'
+    ? { key: `l_${i.productId}${i.digital ? 'd' : ''}`, loyaltyFor: i.productId, digital: Boolean(i.digital), productId: null, name: i.name, price: i.price, vat: i.vat, qty: i.qty }
+    : i.kind === 'helper' || (i.kind === 'voucher' && i.productId)
     ? { key: freeKey(i.kind, i.productId), [i.kind === 'helper' ? 'helper' : 'voucherFor']: i.productId, productId: null, name: i.name, price: i.price, vat: i.vat, qty: i.qty }
     : i.kind === 'voucher' ? { key: 'vv', voucher: true, productId: null, name: 'Wertmarke', price: i.price, vat: 0, qty: i.qty }
     : i.kind === 'depositReturn'
@@ -2020,9 +2348,13 @@ function showDone(order) {
     ${order.kitchen ? `<div class="pickup">Abholnummer<b class="num">${order.number}</b>Bestellung ist an die Bar gegangen</div>` : ''}
     ${order.offline ? `<p class="hint" style="color:#2f3b52;font-weight:700">📴 Offline gespeichert – wird automatisch nachgesendet, sobald der Server wieder erreichbar ist. Bar-Bestellungen bitte direkt ansagen.</p>` : ''}
     ${order.cash?.change && order.total > 0 ? `<div class="change"><span>Rückgeld</span><strong class="num">${eur(order.cash.change)}</strong></div>` : ''}
+    ${loyaltyDoneHtml(order)}
     <div class="actions two"><button class="btn" data-x="receipt">Beleg</button><button class="btn primary" data-x="new">Neuer Verkauf</button></div></div>`);
+  const lc = state.lastLoyalty;
+  if (lc?.isNew && order.loyaltyApplied) setTimeout(() => { const box = $('#lcDoneQr'); if (box) box.innerHTML = qrImg(lcQrText(lc.code)); }, 0);
   $('#sheet').onclick = (e) => {
     const x = e.target.closest('[data-x]')?.dataset.x;
+    if (x === 'lcprint') return printLoyaltyCard(order.loyaltyCode, order.loyaltyApplied?.after ?? 0);
     if (x === 'new') closeSheet();
     if (x === 'receipt') showOrder(order);
   };
@@ -2181,8 +2513,10 @@ function renderCash() {
       <div class="k">Kasse ist geschlossen</div>
       <p class="hint">Zähle das Wechselgeld in der Schublade und öffne die Kasse mit diesem Anfangsbestand.</p>
       <label class="f"><span>Anfangsbestand</span><input class="input num" id="openAmt" inputmode="decimal" value="${moneyStr(suggestedOpening)}"></label>
+      <button class="btn" id="chgPlan" style="width:100%;margin-bottom:8px">🪙 Wechselgeld-Planer</button>
       <button class="btn primary" id="openBtn" style="width:100%">Kasse öffnen</button></div>${hist}`;
     $('#openBtn').onclick = () => openDrawer(parseMoney($('#openAmt').value));
+    $('#chgPlan').onclick = () => openChangePlanner();
   } else {
     const moves = [
       { t: 'Anfangsbestand', at: c.openedAt, a: c.opening, cls: '' },
@@ -2511,6 +2845,7 @@ function extrasTxt(r) {
   const a = [];
   if (r.helperQty) a.push(`Helfergetränke: <b>${r.helperQty}</b> (Wert ${eur(r.helperValue)})`);
   if (r.voucherQty) a.push(`Wertmarken: <b>${r.voucherQty}</b> (${eur(r.voucherValue)})`);
+  if (r.loyaltyQty) a.push(`Stempelkarte eingelöst: <b>${r.loyaltyQty}</b> (${eur(r.loyaltyValue)})`);
   if (r.tips) a.push(`Trinkgeld: <b>${eur(r.tips)}</b> (bar ${eur(r.tipsCash)}, Karte ${eur(r.tipsCard)}) – im Umsatz enthalten`);
   if (r.happyQty) a.push(`Happy Hour: ${r.happyQty} Getränke, ${eur(r.happyDiscount)} Nachlass`);
   if (r.split) a.push(`${r.split}× bar + Karte geteilt`);
@@ -3679,6 +4014,7 @@ async function loadSettings() {
   $('#ageCheck').checked = state.settings.ageCheck !== false;
   $('#lvUrl').value = location.origin + location.pathname + '#live';
   renderPi($('#piBody'));
+  renderLoyaltySettings();
   $('#kDemoHint').hidden = !api.demo;
   $('#setNoVat').checked = noVat();
   $('#setVatNote').value = state.settings.vatNote || '';

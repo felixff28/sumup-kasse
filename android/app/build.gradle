@@ -72,7 +72,7 @@ dependencies {
 // Die Weboberfläche (../public) wird bei jedem Build in die App kopiert
 def copyWebAssets = tasks.register('copyWebAssets', Sync) {
     from(rootProject.file('../public')) {
-        include 'index.html', 'core.js'
+        include 'index.html', 'core.js', 'qrcode.js'
     }
     into layout.projectDirectory.dir('src/main/assets/www')
 }

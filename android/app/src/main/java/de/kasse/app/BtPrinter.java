@@ -108,6 +108,7 @@ final class BtPrinter {
             for (int i = 0; i < lines.length(); i++) {
                 JSONObject l = lines.getJSONObject(i);
                 if (l.has("feed")) { b.write(new byte[]{0x1B, 0x64, (byte) Math.max(0, Math.min(10, l.getInt("feed")))}); continue; }
+                if (l.has("qr")) { qr(b, l.getString("qr")); continue; }
                 String align = l.optString("align", "l");
                 b.write(new byte[]{0x1B, 0x61, (byte) ("c".equals(align) ? 1 : "r".equals(align) ? 2 : 0)});
                 b.write(new byte[]{0x1B, 0x45, (byte) (l.optBoolean("bold") ? 1 : 0)});
@@ -121,6 +122,21 @@ final class BtPrinter {
         b.write(new byte[]{0x1B, 0x64, (byte) job.optInt("feedEnd", 4)});
         if (job.optBoolean("cut", true)) b.write(new byte[]{0x1D, 0x56, 0x42, 0x00}); // Teilschnitt (ohne Messer ignoriert)
         return b.toByteArray();
+    }
+
+    /** QR-Code (ESC/POS „GS ( k“, Modell 2, Fehlerkorrektur M), zentriert */
+    private static void qr(ByteArrayOutputStream b, String data) throws Exception {
+        byte[] d = data.getBytes("US-ASCII");
+        int len = d.length + 3;
+        b.write(new byte[]{0x1B, 0x61, 1});
+        b.write(new byte[]{0x1D, 0x28, 0x6B, 0x04, 0x00, 0x31, 0x41, 0x32, 0x00});
+        b.write(new byte[]{0x1D, 0x28, 0x6B, 0x03, 0x00, 0x31, 0x43, 0x07});
+        b.write(new byte[]{0x1D, 0x28, 0x6B, 0x03, 0x00, 0x31, 0x45, 0x31});
+        b.write(new byte[]{0x1D, 0x28, 0x6B, (byte) (len & 0xFF), (byte) ((len >> 8) & 0xFF), 0x31, 0x50, 0x30});
+        b.write(d);
+        b.write(new byte[]{0x1D, 0x28, 0x6B, 0x03, 0x00, 0x31, 0x51, 0x30});
+        b.write(0x0A);
+        b.write(new byte[]{0x1B, 0x61, 0});
     }
 
     /** Text in Codepage 437/858 umwandeln (deutsche Umlaute, €). */
