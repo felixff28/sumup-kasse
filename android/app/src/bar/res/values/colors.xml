@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Bar-App: eigenes Symbol-Hintergrund (orange), damit man sie von Kasse und Chef-App unterscheidet -->
+    <color name="accent">#C8553D</color>
+</resources>

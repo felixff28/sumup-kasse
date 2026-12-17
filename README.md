@@ -57,6 +57,9 @@ Alle Geräte (Kasse, Bar-Display, Preistafel, Chef-App) melden jede Minute ihren
 - **Aktualisieren** per Knopf (Pi braucht Internet), **Neu starten**, **Herunterfahren**. Voraussetzung: einmal `sudo ~/sumup-kasse/pi/update.sh` mit dieser Version.
 - **Abrechnung (PDF):** Umsatz → Event → „Abrechnung für den Kassenwart“ – A4 mit Einnahmen, Pfand, Einkäufen, Ergebnis, Kassenabschlüssen, Artikeln und Unterschriften.
 
+## Bar-App
+Dritte Android-App `KasseBar.apk` (orangefarbenes Symbol): zeigt nur die Bar-Ansicht, Bildschirm bleibt an. „⚙“ oben rechts: Kassen-Server, Hell/Dunkel, Gerätename/Akku.
+
 ## Chef-App (Live-Umsatz + Inventur)
 Zweite Android-App `KasseChef.apk` (eigenes Symbol, läuft neben der Kasse): nur Live-Umsatz und Inventur. Beim ersten Start „Server einstellen“ (Adresse des Pi). Im Browser: `…/#chef`.
 

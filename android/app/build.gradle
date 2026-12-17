@@ -39,6 +39,12 @@ android {
             buildConfigField 'String', 'START_HASH', '"#chef"'
             resValue 'string', 'app_name', 'Kasse Chef'
         }
+        bar {
+            dimension 'rolle'
+            applicationIdSuffix '.bar'
+            buildConfigField 'String', 'START_HASH', '"#bar"'
+            resValue 'string', 'app_name', 'Kasse Bar'
+        }
     }
 
     compileOptions {

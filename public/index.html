@@ -828,6 +828,9 @@ body.training .cart{outline:3px dashed #e0b400;outline-offset:-3px}
     <div class="row"><span class="num" id="kClock" style="font-weight:700;margin-right:4px"></span>
       <button class="btn" id="kSound">Ton aus</button><button class="btn" id="kBack">Zur Kasse</button></div>
   </header>
+  <div class="banner" id="kConn" hidden style="cursor:pointer;margin:0"></div>
+  <header hidden>
+  </header>
   <div class="k-grid" id="kGrid"></div>
 </div>
 
@@ -1533,7 +1536,7 @@ setInterval(() => { if (devRole() !== 'kasse') pingDevice(); }, 60000);
 setInterval(() => { if (devRole() === 'kasse') pingDevice(); }, 15000); // Kassen öfter (Übungsmodus greift schnell)
 const batHtml = (d) => d.battery == null ? '<span class="hint">kein Akku</span>'
   : `<span class="bat ${d.battery <= 20 && !d.charging ? 'low' : d.battery <= 40 && !d.charging ? 'mid' : 'ok'}"><i><b style="width:${Math.max(4, d.battery * 0.24)}px"></b></i>${d.battery} %${d.charging ? ' ⚡' : ''}</span>`;
-async function renderDevices(box) {
+async function renderDevices(box, { controls = true } = {}) {
   await pingDevice();
   let list = [];
   let trAll = false;
@@ -1542,11 +1545,11 @@ async function renderDevices(box) {
   box.innerHTML = `<label class="f" style="margin-top:0"><span>Name dieses Geräts</span><div class="row"><input class="input" id="devNameIn" maxlength="40" value="${esc(devName())}" placeholder="${esc(defaultDevName())}"><button class="btn sm" id="devNameSave">Speichern</button></div></label>
     ${list === null ? '<p class="hint" style="margin:0">Diese Übersicht braucht eine neuere Pi-Version.</p>'
       : !api.remote ? '<p class="hint" style="margin:0">Übersicht aller Geräte nur mit dem Pi.</p>'
-      : list.length ? `${list.some((d) => d.role === 'kasse') ? `<div class="row between" style="margin:4px 0 6px"><span><b>🎓 Übungsmodus</b><div class="hint">nichts wird gebucht, Karte nur simuliert</div></span>
+      : list.length ? `${controls && list.some((d) => d.role === 'kasse') ? `<div class="row between" style="margin:4px 0 6px"><span><b>🎓 Übungsmodus</b><div class="hint">nichts wird gebucht, Karte nur simuliert</div></span>
           <button class="tr-btn ${trAll ? 'on' : ''}" data-tr="all" data-on="${trAll ? 0 : 1}">${trAll ? 'Alle Kassen: AN' : 'Alle Kassen einschalten'}</button></div>` : ''}
         ${list.map((d) => `<div class="dev-row" style="${d.online ? '' : 'opacity:.55'}"><span style="font-size:20px">${ROLE_TXT[d.role]?.[0] || '📱'}</span>
           <div><div><b>${esc(d.name || ROLE_TXT[d.role]?.[1] || 'Gerät')}</b>${d.id === DEV_ID ? ' <span class="hint">(dieses)</span>' : ''}</div><div class="s">${ROLE_TXT[d.role]?.[1] || ''} · ${d.online ? ago(d.ago) : `offline (zuletzt ${ago(d.ago)})`}</div>
-          ${d.role === 'kasse' && !trAll ? `<button class="tr-btn ${d.training ? 'on' : ''}" data-tr="${esc(d.id)}" data-on="${d.training ? 0 : 1}">🎓 Übung ${d.training ? 'AN – beenden' : 'einschalten'}</button>` : d.role === 'kasse' && trAll ? '<span class="tr-btn on" style="display:inline-block">🎓 Übung AN</span>' : ''}</div>
+          ${!controls ? '' : d.role === 'kasse' && !trAll ? `<button class="tr-btn ${d.training ? 'on' : ''}" data-tr="${esc(d.id)}" data-on="${d.training ? 0 : 1}">🎓 Übung ${d.training ? 'AN – beenden' : 'einschalten'}</button>` : d.role === 'kasse' && trAll ? '<span class="tr-btn on" style="display:inline-block">🎓 Übung AN</span>' : ''}</div>
           <div>${batHtml(d)}</div></div>`).join('')}`
       : '<p class="hint" style="margin:0">Noch keine Geräte gemeldet.</p>'}
     <p class="hint" style="margin-bottom:0">Geräte melden sich jede Minute. Unter 20 % ohne Ladekabel blinkt auf dem Gerät eine Warnung, und die Generalprobe meldet es.</p>`;
@@ -4533,7 +4536,9 @@ $('#resetDemo').onclick = async () => { if (await askConfirm('Alle Demo-Daten l�
 
 // ---------------- Küchen-Display (#kueche) ----------------
 const kitchen = { tab: 'open', timer: null, tick: null, known: null, sound: false, audio: null, data: { tickets: [], recent: [] }, wake: null };
-const isKitchen = () => location.hash === '#bar' || location.hash === '#kueche';
+// Die Bar-App (Paket …kasse.bar) zeigt immer nur die Bar-Ansicht
+const BAR_APP = isApp && /\.bar$/.test(appInfo().packageName || '');
+const isKitchen = () => BAR_APP || location.hash === '#bar' || location.hash === '#kueche';
 function beep() {
   if (!kitchen.sound || !kitchen.audio) return;
   try {
@@ -4605,7 +4610,31 @@ $('#kSound').onclick = async () => {
   $('#kSound').classList.toggle('on', kitchen.sound);
   if (kitchen.sound) { beep(); try { kitchen.wake = await navigator.wakeLock?.request('screen'); } catch {} }
 };
-$('#kBack').onclick = () => { history.replaceState(null, '', location.pathname); applyRoute(); };
+$('#kBack').onclick = () => {
+  if (BAR_APP) return openBarAppSheet();
+  history.replaceState(null, '', location.pathname); applyRoute();
+};
+// Einstellungen der Bar-App: Server, Hell/Dunkel, Gerätename, Akku
+function openBarAppSheet() {
+  openSheet(`<h3>⚙ Bar-App</h3>
+    <div class="acts" style="margin-bottom:10px"><button class="btn" data-x="server">Kassen-Server einstellen</button><button class="btn" data-x="theme">Hell / Dunkel</button></div>
+    <div class="panel" id="barDevBody" style="margin:0"><p class="hint">Lädt …</p></div>
+    <div class="actions"><button class="btn primary" data-x="close">Schließen</button></div>`);
+  renderDevices($('#barDevBody'), { controls: false });
+  $('#sheet').onclick = (e) => {
+    const x = e.target.closest('[data-x]')?.dataset.x;
+    if (x === 'close') closeSheet();
+    if (x === 'server') openServerSheet();
+    if (x === 'theme') { lsSet('pos-theme', document.body.classList.contains('dark') ? 'light' : 'dark'); applyTheme(); }
+  };
+}
+function renderBarConn() {
+  const b = $('#kConn');
+  const local = BAR_APP && !api.remote;
+  b.hidden = !local;
+  if (local) b.textContent = state.localFallback ? `⚠ Kassen-Server ${state.localFallback} nicht erreichbar – tippen zum Neu verbinden` : '⚠ Noch kein Kassen-Server eingestellt – tippen zum Einstellen';
+}
+$('#kConn').onclick = () => { if (state.localFallback) location.href = state.localFallback + '/#bar'; else openServerSheet(); };
 $('#kOpen').onclick = () => { location.hash = 'bar'; };
 // ---------------- Live-Umsatz (#live) ----------------
 const live = { timer: null };
@@ -4683,7 +4712,7 @@ $('#chefInvList').onclick = async (e) => {
   if (!li) return;
   try { showInventory(await api.call('GET', `api/inventories/${li.dataset.inv}`)); } catch (err) { toast(err.message, true); }
 };
-$('#chefServer').onclick = () => {
+function openServerSheet() {
   const cur = appInfo().serverUrl || '';
   openSheet(`<h3>Kassen-Server</h3><p class="hint">Adresse des Raspberry Pi, z. B. http://10.42.0.1:3000</p>
     <label class="f"><span>Adresse</span><input class="input" id="chefSrv" inputmode="url" autocapitalize="off" spellcheck="false" value="${esc(cur)}" placeholder="http://10.42.0.1:3000"></label>
@@ -4696,7 +4725,8 @@ $('#chefServer').onclick = () => {
     if (v && !/^https?:\/\/[^\s]+$/i.test(v)) return toast('Adresse muss mit http:// oder https:// beginnen', true);
     AP.setServerUrl(v);
   };
-};
+}
+$('#chefServer').onclick = () => openServerSheet();
 $('#chefTheme').onclick = () => { lsSet('pos-theme', document.body.classList.contains('dark') ? 'light' : 'dark'); applyTheme(); };
 
 // ---------------- Preistafel (#preise) ----------------
@@ -4788,6 +4818,7 @@ function applyRoute() {
   if (bOn) { closeSheet(); loadBoard(); board.timer = setInterval(loadBoard, 30000); pollDisplay(); board.dtimer = setInterval(pollDisplay, 1000); try { navigator.wakeLock?.request('screen'); } catch {} }
   const on = isKitchen();
   document.body.classList.toggle('kitchen-mode', on);
+  if (BAR_APP) { $('#kBack').textContent = '⚙'; renderBarConn(); }
   clearInterval(kitchen.timer); clearInterval(kitchen.tick);
   if (on) {
     closeSheet();
